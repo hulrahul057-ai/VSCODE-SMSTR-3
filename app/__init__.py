@@ -50,6 +50,13 @@ def create_app(test_config=None):
         "SUPABASE_PASSWORD_RESET_REDIRECT_URL", ""
     ).strip()
     remote_mode = bool(supabase_url or supabase_anon_key or supabase_db_url)
+    running_on_vercel = bool(os.getenv("VERCEL"))
+
+    if running_on_vercel and not remote_mode:
+        raise RuntimeError(
+            "Supabase belum dikonfigurasi di Vercel. Atur SUPABASE_URL, "
+            "SUPABASE_ANON_KEY, SUPABASE_DB_URL, dan SECRET_KEY di Project Settings > Environment Variables."
+        )
 
     if remote_mode and not all((supabase_url, supabase_anon_key, supabase_db_url)):
         raise RuntimeError(
@@ -69,7 +76,7 @@ def create_app(test_config=None):
     if not session_dir:
         session_dir = (
             os.path.join("/tmp", "siraja-flask-session")
-            if os.getenv("VERCEL")
+            if running_on_vercel
             else os.path.join(instance_path, "flask_session")
         )
     database_url = os.getenv("DATABASE_URL", "").strip()
@@ -123,7 +130,8 @@ def create_app(test_config=None):
                 "Database Supabase tidak memiliki alamat IPv4; libpq akan memakai resolusi alamat bawaan."
             )
 
-    os.makedirs(instance_path, exist_ok=True)
+    if not running_on_vercel:
+        os.makedirs(instance_path, exist_ok=True)
     if not app.config["REMOTE_MODE"]:
         os.makedirs(os.path.dirname(os.path.abspath(app.config["DATABASE"])), exist_ok=True)
     os.makedirs(session_dir, exist_ok=True)
