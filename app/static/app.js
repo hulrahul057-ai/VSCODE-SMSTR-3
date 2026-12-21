@@ -58,8 +58,8 @@
         'aria-label',
         showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi',
       );
-      openEye.forEach((iconPart) => { iconPart.hidden = showPassword; });
-      closedEye.forEach((iconPart) => { iconPart.hidden = !showPassword; });
+      openEye.forEach((iconPart) => { iconPart.hidden = !showPassword; });
+      closedEye.forEach((iconPart) => { iconPart.hidden = showPassword; });
       passwordInput.focus();
     });
   });

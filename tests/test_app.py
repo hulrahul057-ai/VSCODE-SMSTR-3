@@ -456,7 +456,7 @@ def test_dashboard(client):
 
 def test_static_assets_bercache_dan_url_gambar_login_berversi(client):
     login_page = client.get("/login")
-    asset = client.get("/static/app.js?v=20261221-4")
+    asset = client.get("/static/app.js?v=20261221-5")
 
     assert login_page.status_code == 200
     assert b"si-raja-login-hd.webp?v=20261221-1" in login_page.data
@@ -3698,6 +3698,8 @@ def test_supabase_mode_requires_login(monkeypatch):
     assert b"Email atau username" in login_response.data
     assert b'id="login-password" type="password"' in login_response.data
     assert b'data-password-toggle="login-password"' in login_response.data
+    assert b'data-eye-open hidden' in login_response.data
+    assert b'data-eye-closed hidden' not in login_response.data
     assert b'data-theme-toggle' in login_response.data
     assert b'href="/forgot-password"' in login_response.data
     assert b'class="auth-login-shell"' in login_response.data
