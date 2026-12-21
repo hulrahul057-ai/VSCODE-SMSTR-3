@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% from "_stat_icons.html" import stat_icon %}
+{% block content %}
+<header class="page-heading">
+  <div>
+    <h2>Dashboard Nutrision / Ahli Gizi</h2>
+    <p>Pantau kunjungan gizi, skrining, dan status pasien gizi · {{ today }}</p>
+  </div>
+  <div class="page-actions">
+    <a class="button-link" href="{{ url_for('pemeriksaan') }}">Catat Skrining Gizi</a>
+  </div>
+</header>
+
+<section class="summary-grid" aria-label="Ringkasan pelayanan gizi">
+  <article class="summary-card">
+    {{ stat_icon('visits') }}
+    <span>Total kunjungan gizi</span>
+    <strong>{{ summary.total }}</strong>
+    <small>Kunjungan poli GZI</small>
+  </article>
+  <article class="summary-card">
+    {{ stat_icon('waiting') }}
+    <span>Menunggu</span>
+    <strong>{{ summary.waiting }}</strong>
+    <small>Perlu skrining</small>
+  </article>
+  <article class="summary-card">
+    {{ stat_icon('today') }}
+    <span>Kunjungan hari ini</span>
+    <strong>{{ summary.today }}</strong>
+    <small>{{ today }}</small>
+  </article>
+</section>
+
+<section class="panel table-panel">
+  <h3>Pasien Poli Gizi</h3>
+  <div class="table-wrap" role="region" aria-label="Pasien poli gizi" tabindex="0">
+    <table>
+      <thead><tr><th>Tanggal</th><th>Pasien</th><th>No. RM</th><th>No. Antrean</th><th>Status</th><th>Aksi</th></tr></thead>
+      <tbody>
+      {% for visit in queue %}
+        <tr>
+          <td>{{ visit.tanggal }}</td>
+          <td>{{ visit.nama }}</td>
+          <td>{{ visit.no_rm }}</td>
+          <td>{% if visit.nomor_antrean %}{{ visit.kode_poli }}-{{ "%03d"|format(visit.nomor_antrean) }}{% else %}—{% endif %}</td>
+          <td>{{ visit.status|visit_status }}</td>
+          <td>
+            {% if visit.status == 'in_progress' %}
+            <a class="button-link button-link-secondary" href="{{ url_for('pemeriksaan', kunjungan_id=visit.id) }}">Lanjutkan</a>
+            {% elif visit.status == 'waiting_doctor' %}
+            <form method="post" action="{{ url_for('ubah_status_kunjungan', kunjungan_id=visit.id) }}">
+              {% if remote_mode %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
+              <input type="hidden" name="action" value="start_exam">
+              <button type="submit">Mulai pemeriksaan</button>
+            </form>
+            {% else %}—{% endif %}
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="6">Belum ada kunjungan gizi.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="panel table-panel">
+  <h3>Skrining terbaru</h3>
+  <div class="table-wrap" role="region" aria-label="Skrining gizi terbaru" tabindex="0">
+    <table>
+      <thead><tr><th>Tanggal</th><th>No. RM</th><th>Berat</th><th>Tinggi</th><th>Tekanan Darah</th></tr></thead>
+      <tbody>
+      {% for row in screening %}
+        <tr>
+          <td>{{ row.tgl_ukur }}</td>
+          <td>{{ row.no_rm }}</td>
+          <td>{% if row.berat_kg %}{{ row.berat_kg }} kg{% else %}-{% endif %}</td>
+          <td>{% if row.tinggi_cm %}{{ row.tinggi_cm }} cm{% else %}-{% endif %}</td>
+          <td>{{ row.sistolik }}/{{ row.diastolik }} mmHg</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="5">Belum ada skrining gizi.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

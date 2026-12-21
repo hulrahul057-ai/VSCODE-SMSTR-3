@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="page-heading">
+  <div>
+    <p class="eyebrow">PENGATURAN ADMIN</p>
+    <h2>Tarif dan Identitas Klinik</h2>
+    <p>Nilai awal adalah perkiraan untuk simulasi/demo dan dapat diganti oleh kebijakan klinik.</p>
+  </div>
+</header>
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+
+<section class="panel">
+  <h3>Identitas Klinik untuk Cetakan</h3>
+  <form method="post" class="grid">
+    {% if remote_mode %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
+    <input type="hidden" name="action" value="clinic">
+    <label>Nama klinik <input name="nama" value="{{ profile.nama }}" required></label>
+    <label>Nomor izin <input name="izin" value="{{ profile.izin }}"></label>
+    <label class="full-span">Alamat <textarea name="alamat">{{ profile.alamat }}</textarea></label>
+    <label>Telepon <input name="telepon" value="{{ profile.telepon }}"></label>
+    <label>Email <input type="email" name="email" value="{{ profile.email }}"></label>
+    <div class="actions"><button type="submit">Simpan identitas</button></div>
+  </form>
+</section>
+
+<section class="panel table-panel">
+  <h3>Harga Obat</h3>
+  <div class="table-wrap" role="region" aria-label="Harga obat" tabindex="0">
+    <table>
+      <thead><tr><th>Obat</th><th>Kode</th><th>Harga satuan</th><th>Aksi</th></tr></thead>
+      <tbody>
+      {% for medicine in medicines %}
+      <tr>
+        <td>{{ medicine.nama_obat }} {{ medicine.kekuatan }}</td>
+        <td>{{ medicine.kode_obat }}</td>
+        <td>
+          <form method="post" class="actions">
+            {% if remote_mode %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
+            <input type="hidden" name="action" value="medicine">
+            <input type="hidden" name="kode_obat" value="{{ medicine.kode_obat }}">
+            <input type="number" name="harga_satuan" min="0" step="1" value="{{ medicine.harga_satuan }}" required aria-label="Harga {{ medicine.nama_obat }}">
+            <button type="submit">Simpan</button>
+          </form>
+        </td>
+        <td>Harga diambil dari master obat.</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="4">Belum ada obat di master.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="panel table-panel">
+  <h3>Tarif Laboratorium</h3>
+  <div class="table-wrap" role="region" aria-label="Tarif laboratorium" tabindex="0">
+    <table>
+      <thead><tr><th>Pemeriksaan</th><th>LOINC</th><th>Tarif</th><th>Aksi</th></tr></thead>
+      <tbody>
+      {% for test in lab_tests %}
+      <tr>
+        <td>{{ test.nama_pemeriksaan }}</td>
+        <td>{{ test.loinc_code }}</td>
+        <td>
+          <form method="post" class="actions">
+            {% if remote_mode %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
+            <input type="hidden" name="action" value="lab">
+            <input type="hidden" name="test_id" value="{{ test.id }}">
+            <input type="number" name="tarif" min="0" step="1" value="{{ test.tarif if test.tarif is not none else '' }}" required aria-label="Tarif {{ test.nama_pemeriksaan }}">
+            <button type="submit">Simpan</button>
+          </form>
+        </td>
+        <td>Perkiraan awal Rp25.000 dapat diganti oleh kebijakan klinik.</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="4">Belum ada pemeriksaan laboratorium di master.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="panel table-panel">
+  <h3>Tarif Tindakan</h3>
+  <form method="post" class="grid">
+    {% if remote_mode %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
+    <input type="hidden" name="action" value="procedure_add">
+    <label>Kode tindakan <input name="kode_tindakan" required></label>
+    <label>Nama tindakan <input name="nama_tindakan" required></label>
+    <label>Tarif (rupiah) <input type="number" name="tarif" min="0" step="1" required></label>
+    <div class="actions"><button type="submit">Tambah tarif</button></div>
+  </form>
+  <div class="table-wrap" role="region" aria-label="Master tarif tindakan" tabindex="0">
+    <table>
+      <thead><tr><th>Kode</th><th>Nama tindakan</th><th>Tarif</th><th>Status</th></tr></thead>
+      <tbody>
+      {% for procedure in procedures %}
+      <tr>
+        <td>{{ procedure.kode_tindakan }}</td>
+        <td>{{ procedure.nama_tindakan }}</td>
+        <td>
+          <form method="post" class="actions">
+            {% if remote_mode %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
+            <input type="hidden" name="action" value="procedure_update">
+            <input type="hidden" name="procedure_id" value="{{ procedure.id }}">
+            <input type="number" name="tarif" min="0" step="1" value="{{ procedure.tarif if procedure.tarif is not none else '' }}" required aria-label="Tarif {{ procedure.nama_tindakan }}">
+            <button type="submit">Simpan</button>
+          </form>
+        </td>
+        <td>{{ 'Aktif' if procedure.aktif else 'Nonaktif' }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="4">Belum ada tarif tindakan. Tambahkan tarif sesuai master klinik.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

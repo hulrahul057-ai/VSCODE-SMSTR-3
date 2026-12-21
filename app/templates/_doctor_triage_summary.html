@@ -1,0 +1,50 @@
+<section class="doctor-triage-overview full-span" aria-label="Informasi pasien dan hasil triase perawat">
+  <header class="doctor-triage-heading">
+    <div>
+      <p class="eyebrow">RINGKASAN KUNJUNGAN</p>
+      <h3>Informasi pasien dan triase perawat</h3>
+    </div>
+    <span>{{ selected_visit.no_rm }} · {{ selected_visit.nama }}</span>
+  </header>
+  <div class="doctor-triage-cards">
+    <article class="doctor-triage-card">
+      <h4>Riwayat alergi</h4>
+      <dl>
+        <div><dt>Status</dt><dd>{{ selected_visit.allergy_type|allergy_type_label }}</dd></div>
+        {% if selected_visit.allergy_details %}
+        <div><dt>Keterangan</dt><dd>{{ selected_visit.allergy_details }}</dd></div>
+        {% endif %}
+      </dl>
+    </article>
+    <article class="doctor-triage-card">
+      <h4>Riwayat penyakit</h4>
+      <dl>
+        <div>
+          <dt>Status</dt>
+          <dd>{{ selected_visit.disease_history_status|disease_history_status_label }}</dd>
+        </div>
+        {% if selected_visit.disease_history_status == 'yes' %}
+        <div><dt>Nama penyakit</dt><dd>{{ selected_visit.disease_history_name }}</dd></div>
+        <div><dt>Keterangan</dt><dd>{{ selected_visit.disease_history_details }}</dd></div>
+        {% endif %}
+      </dl>
+    </article>
+    <article class="doctor-triage-card">
+      <h4>Tanda vital</h4>
+      <dl class="doctor-vitals-grid">
+        <div><dt>Tekanan darah</dt><dd>{{ selected_visit.triage_details.get('blood_pressure', '—') }}</dd></div>
+        <div><dt>Suhu</dt><dd>{{ selected_visit.triage_details.get('temperature', '—') }}</dd></div>
+        <div><dt>Berat badan</dt><dd>{{ selected_visit.triage_details.get('weight', '—') }}</dd></div>
+        <div><dt>Tinggi badan</dt><dd>{{ selected_visit.triage_details.get('height', '—') }}</dd></div>
+        <div><dt>Status merokok</dt><dd>{{ selected_visit.triage_details.get('smoking', '—') }}</dd></div>
+      </dl>
+    </article>
+    <article class="doctor-triage-card">
+      <h4>Hasil pemeriksaan perawat</h4>
+      <dl>
+        <div><dt>Keluhan / subjektif</dt><dd>{{ selected_visit.triage_subjektif or '—' }}</dd></div>
+        <div><dt>Pemeriksaan fisik</dt><dd>{{ selected_visit.triage_details.get('physical_exam', '—') }}</dd></div>
+      </dl>
+    </article>
+  </div>
+</section>

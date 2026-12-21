@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="page-heading">
+  <div>
+    <h2>Edit Data Pasien</h2>
+    <p>Perbaiki informasi pasien yang salah saat pendaftaran.</p>
+  </div>
+</header>
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+<section class="panel">
+  <form method="post" class="grid">
+    {% include "_form_pasien.html" %}
+  </form>
+</section>
+{% endblock %}

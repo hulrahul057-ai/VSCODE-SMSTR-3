@@ -1,0 +1,368 @@
+{% extends "base.html" %}
+{% from "_stat_icons.html" import stat_icon %}
+{% block content %}
+<header class="page-heading">
+  <div>
+    <p class="eyebrow">{% if page_mode == 'dashboard' %}RUANG KERJA BILLING{% else %}KASIR &amp; PENAGIHAN{% endif %}</p>
+    <h2>{% if page_mode == 'dashboard' %}Dashboard Billing{% else %}Billing &amp; Pembayaran{% endif %}</h2>
+    <p>{% if page_mode == 'dashboard' %}Ringkasan keuangan, status tagihan, dan pemrosesan pembayaran per kunjungan.{% else %}Tagihan per kunjungan mencakup obat, laboratorium, dan tindakan bertarif.{% endif %}</p>
+  </div>
+  <div class="page-actions">
+    {% if page_mode == 'dashboard' %}
+    <a class="button-link button-link-secondary" href="{{ url_for('billing', mulai=mulai, sampai=sampai) }}">Billing &amp; Pembayaran</a>
+    {% endif %}
+    <a class="button-link button-link-secondary" href="{{ url_for('laporan_keuangan', mulai=mulai, sampai=sampai) }}">Laporan Keuangan</a>
+  </div>
+</header>
+
+<section class="panel billing-period-shell" aria-label="Pengaturan periode billing">
+  <div class="billing-period-bar">
+    <div class="billing-period-active">
+      <svg class="calendar-icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4m8-4v4M4 9h16"/></svg>
+      <div class="billing-period-copy">
+        <span>Periode aktif</span>
+        <strong data-date-range data-start="{{ mulai }}" data-end="{{ sampai }}">{{ mulai }} – {{ sampai }}</strong>
+      </div>
+      <span class="status-pill">{% if is_default_period %}Bulan berjalan{% else %}Periode khusus{% endif %}</span>
+    </div>
+    <button type="button"
+            class="secondary billing-period-trigger"
+            id="billing-period-toggle"
+            aria-expanded="false"
+            aria-controls="billing-period-popover">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
+      <span>Filter Periode</span>
+    </button>
+  </div>
+
+  <div class="billing-period-popover" id="billing-period-popover" hidden>
+    <form method="get"
+          action="{{ url_for('dashboard' if page_mode == 'dashboard' else 'billing') }}"
+          class="billing-period-form"
+          id="billing-period-form">
+      <input type="hidden" name="status" value="{{ active_status }}" data-billing-status-input>
+      <label>Tanggal awal
+        <input type="date" name="mulai" id="billing-filter-mulai" value="{{ mulai }}" required>
+      </label>
+      <label>Tanggal akhir
+        <input type="date" name="sampai" id="billing-filter-sampai" value="{{ sampai }}" required>
+      </label>
+      <div class="billing-period-actions">
+        {% if not is_default_period %}
+        <a class="button-link button-link-secondary"
+           href="{{ url_for('dashboard' if page_mode == 'dashboard' else 'billing', status=active_status if active_status != 'semua' else none) }}">Bulan ini</a>
+        {% endif %}
+        <button type="button" class="secondary" id="billing-period-cancel">Tutup</button>
+        <button type="submit">Terapkan</button>
+      </div>
+    </form>
+    <p class="error billing-inline-error" id="billing-period-error" hidden role="alert"></p>
+  </div>
+</section>
+
+<section class="panel billing-overview-panel" aria-label="Ringkasan keuangan">
+  <div class="billing-overview-head">
+    <div>
+      <h3>Ringkasan Keuangan</h3>
+      <p class="context-note">Rekap nilai tagihan, pembayaran diterima, dan sisa tagihan aktif dalam periode terpilih.</p>
+    </div>
+    <div class="billing-collection-meter" aria-label="Rasio pelunasan">
+      <div class="billing-collection-label">
+        <span>Tingkat pelunasan</span>
+        <strong>{{ summary.collection_rate }}%</strong>
+      </div>
+      <div class="chart-track billing-collection-track" aria-hidden="true">
+        <span style="width: {{ summary.collection_rate }}%"></span>
+      </div>
+    </div>
+  </div>
+
+  <div class="summary-grid billing-summary-grid">
+    <article class="summary-card">
+      {{ stat_icon('amount') }}
+      <span>Total nilai tagihan</span>
+      <strong data-rupiah="{{ summary.billed_total|round|int }}">Rp{{ "%.0f"|format(summary.billed_total|float) }}</strong>
+      <small>{{ summary.total or 0 }} transaksi pada periode</small>
+    </article>
+    <article class="summary-card">
+      {{ stat_icon('paid') }}
+      <span>Pembayaran diterima</span>
+      <strong data-rupiah="{{ summary.paid_total|round|int }}">Rp{{ "%.0f"|format(summary.paid_total|float) }}</strong>
+      <small>{{ summary.paid or 0 }} tagihan sudah lunas</small>
+    </article>
+    <article class="summary-card billing-summary-outstanding {% if summary.outstanding > 0 %}has-outstanding{% endif %}">
+      {{ stat_icon('debt') }}
+      <span>Sisa pembayaran periode</span>
+      <strong data-rupiah="{{ summary.outstanding|round|int }}">Rp{{ "%.0f"|format(summary.outstanding|float) }}</strong>
+      <small>
+        {{ summary.pending or 0 }} belum lunas
+        {% if status_counts.incomplete_tariff %}· {{ status_counts.incomplete_tariff }} tarif belum lengkap{% endif %}
+      </small>
+    </article>
+  </div>
+</section>
+
+{% if status_counts.incomplete_tariff %}
+<div class="notice warning billing-tariff-notice" role="status">
+  <strong>{{ status_counts.incomplete_tariff }} tagihan menunggu kelengkapan tarif Admin.</strong>
+  <span>Pembayaran tidak dapat dikonfirmasi sebelum tarif laboratorium atau tindakan dilengkapi oleh Admin melalui menu <em>Tarif &amp; Identitas Klinik</em>.</span>
+</div>
+{% endif %}
+
+<section class="panel table-panel billing-table-panel">
+  <div class="billing-table-header">
+    <div>
+      <h3>Daftar Tagihan</h3>
+      <p class="context-note">Harga obat mengikuti master obat; tarif laboratorium dan tindakan diatur Admin. Pasien BPJS tidak ditagih melalui Kasir.</p>
+    </div>
+  </div>
+
+  <div class="billing-status-tabs" role="tablist" aria-label="Filter status tagihan">
+    <button type="button"
+            role="tab"
+            class="billing-tab {% if active_status == 'semua' %}is-active{% endif %}"
+            aria-selected="{{ 'true' if active_status == 'semua' else 'false' }}"
+            data-billing-tab="semua">
+      <span>Semua</span>
+      <b class="billing-tab-count">{{ status_counts.semua }}</b>
+    </button>
+    <button type="button"
+            role="tab"
+            class="billing-tab {% if active_status == 'belum_bayar' %}is-active{% endif %}"
+            aria-selected="{{ 'true' if active_status == 'belum_bayar' else 'false' }}"
+            data-billing-tab="belum_bayar">
+      <span>Belum Dibayar</span>
+      <b class="billing-tab-count">{{ status_counts.belum_bayar }}</b>
+    </button>
+    <button type="button"
+            role="tab"
+            class="billing-tab {% if active_status == 'lunas' %}is-active{% endif %}"
+            aria-selected="{{ 'true' if active_status == 'lunas' else 'false' }}"
+            data-billing-tab="lunas">
+      <span>Sudah Lunas</span>
+      <b class="billing-tab-count">{{ status_counts.lunas }}</b>
+    </button>
+    <button type="button"
+            role="tab"
+            class="billing-tab {% if active_status == 'tunggakan' %}is-active{% endif %}"
+            aria-selected="{{ 'true' if active_status == 'tunggakan' else 'false' }}"
+            data-billing-tab="tunggakan">
+      <span>Tunggakan</span>
+      <b class="billing-tab-count">{{ status_counts.tunggakan }}</b>
+      <span class="billing-tab-amount" data-rupiah="{{ tab_totals.tunggakan|round|int }}">Rp{{ "%.0f"|format(tab_totals.tunggakan|float) }}</span>
+    </button>
+  </div>
+
+  <p class="billing-tab-context"
+     id="billing-tab-context"
+     data-count-semua="{{ status_counts.semua }}"
+     data-count-belum-bayar="{{ status_counts.belum_bayar }}"
+     data-count-lunas="{{ status_counts.lunas }}"
+     data-count-tunggakan="{{ status_counts.tunggakan }}"
+     data-count-incomplete="{{ status_counts.incomplete_tariff }}"
+     data-total-belum-bayar="{{ tab_totals.belum_bayar|round|int }}"
+     data-total-lunas="{{ tab_totals.lunas|round|int }}"
+     data-total-tunggakan="{{ tab_totals.tunggakan|round|int }}"
+     aria-live="polite">
+    Menampilkan {{ status_counts.semua }} tagihan pada periode aktif.
+  </p>
+
+  <div class="table-wrap billing-table-wrap" role="region" aria-label="Daftar tagihan" tabindex="0">
+    <table class="billing-table">
+      <thead>
+        <tr>
+          <th class="col-visit">No. Kunjungan</th>
+          <th class="col-date">Tanggal</th>
+          <th class="col-patient">Pasien</th>
+          <th class="col-amount is-numeric">Total Tagihan</th>
+          <th class="col-status">Status</th>
+          <th class="col-actions is-actions">Aksi Pembayaran</th>
+        </tr>
+      </thead>
+      <tbody id="billing-table-body">
+      {% for invoice in invoices %}
+        {% set matches_initial_tab = (
+          active_status == 'semua'
+          or (active_status == 'belum_bayar' and invoice.status != 'lunas')
+          or (active_status == 'lunas' and invoice.status == 'lunas')
+          or (active_status == 'tunggakan' and invoice.has_debt)
+        ) %}
+        <tr class="billing-row"
+            data-invoice-id="{{ invoice.id }}"
+            data-status="{{ invoice.status }}"
+            data-has-debt="{{ '1' if invoice.has_debt else '0' }}"
+            data-incomplete-tariff="{{ '1' if invoice.tarif_belum_diatur else '0' }}"
+            {% if not matches_initial_tab %}hidden{% endif %}>
+          <td class="col-visit"><span class="billing-visit-id">#{{ invoice.kunjungan_id }}</span></td>
+          <td class="col-date"><span data-iso-date="{{ invoice.tanggal }}">{{ invoice.tanggal }}</span></td>
+          <td class="col-patient">
+            <strong class="billing-patient-name">{{ invoice.nama }}</strong>
+            <small class="billing-patient-meta">{{ invoice.no_rm }} · {{ invoice.cara_bayar }}</small>
+          </td>
+          <td class="col-amount is-numeric">
+            <strong class="billing-amount" data-rupiah="{{ invoice.total_tagihan|round|int }}">Rp{{ "%.0f"|format(invoice.total_tagihan|float) }}</strong>
+            {% if invoice.status != 'lunas' and (invoice.total_bayar > 0 or invoice.sisa_tagihan != invoice.total_tagihan) %}
+            <small class="billing-amount-meta">
+              Dibayar <span data-rupiah="{{ invoice.total_bayar|round|int }}">Rp{{ "%.0f"|format(invoice.total_bayar|float) }}</span>
+              · Sisa <span data-rupiah="{{ invoice.sisa_tagihan|round|int }}">Rp{{ "%.0f"|format(invoice.sisa_tagihan|float) }}</span>
+            </small>
+            {% elif invoice.status == 'lunas' %}
+            <small class="billing-amount-meta">
+              {{ invoice.metode_pembayaran or 'Tanpa biaya' }} · <span data-rupiah="{{ invoice.total_bayar|round|int }}">Rp{{ "%.0f"|format(invoice.total_bayar|float) }}</span>
+            </small>
+            {% endif %}
+          </td>
+          <td class="col-status">
+            {% if invoice.status == 'lunas' %}
+            <span class="billing-badge is-paid"><span aria-hidden="true"></span>Lunas</span>
+            {% elif invoice.tarif_belum_diatur %}
+            <span class="billing-badge is-incomplete"><span aria-hidden="true"></span>Tarif belum lengkap</span>
+            <small class="billing-status-note">Perlu Admin lengkapi {{ invoice.tarif_belum_diatur }} tarif</small>
+            {% elif invoice.is_partial %}
+            <span class="billing-badge is-partial"><span aria-hidden="true"></span>Belum dibayar</span>
+            <small class="billing-status-note">Sebagian dibayar</small>
+            {% else %}
+            <span class="billing-badge is-unpaid"><span aria-hidden="true"></span>Belum dibayar</span>
+            {% endif %}
+          </td>
+          <td class="col-actions is-actions">
+            <div class="billing-row-actions">
+              {% if invoice.status != 'lunas' %}
+              <button type="button"
+                      class="billing-action-btn {% if invoice.tarif_belum_diatur %}secondary{% endif %}"
+                      data-billing-pay-open="{{ invoice.id }}">Proses Pembayaran</button>
+              {% else %}
+              <button type="button"
+                      class="secondary billing-action-btn"
+                      data-billing-pay-open="{{ invoice.id }}">Rincian</button>
+              {% endif %}
+              <a class="button-link button-link-secondary billing-action-btn"
+                 href="{{ invoice.receipt_url }}">Kuitansi</a>
+            </div>
+          </td>
+        </tr>
+      {% else %}
+        <tr class="billing-empty-row">
+          <td colspan="6">Belum ada kunjungan bertagihan pada periode ini.</td>
+        </tr>
+      {% endfor %}
+        <tr id="billing-filter-empty" class="billing-empty-row" {% if invoices %}hidden{% endif %} {% if not invoices %}data-period-empty="1"{% endif %}>
+          {% if invoices %}
+          <td colspan="6" id="billing-filter-empty-text">Tidak ada tagihan pada kategori status ini.</td>
+          {% endif %}
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<script id="billing-invoices-data" type="application/json">{{ invoices|tojson }}</script>
+
+<dialog class="user-dialog billing-payment-dialog"
+        id="billing-payment-dialog"
+        aria-labelledby="billing-dialog-title">
+  <div class="user-dialog-form billing-dialog-shell">
+    <div class="user-dialog-heading">
+      <div>
+        <p class="eyebrow" id="billing-dialog-eyebrow">PEMBAYARAN TAGIHAN</p>
+        <h3 id="billing-dialog-title">Proses Pembayaran Kunjungan</h3>
+      </div>
+      <button type="button" class="dialog-close" data-billing-modal-close aria-label="Tutup">×</button>
+    </div>
+
+    <section class="billing-modal-identity" aria-label="Identitas pasien dan kunjungan">
+      <div>
+        <span>Pasien</span>
+        <strong data-modal-patient-name>—</strong>
+        <small data-modal-patient-meta>—</small>
+      </div>
+      <div>
+        <span>No. Kunjungan</span>
+        <strong data-modal-visit-id>—</strong>
+        <small data-modal-visit-date>—</small>
+      </div>
+      <div>
+        <span>Status Tagihan</span>
+        <div class="billing-modal-status-wrap" data-modal-status-badge></div>
+      </div>
+    </section>
+
+    <section class="billing-modal-section" aria-label="Rincian tagihan">
+      <h4>Rincian Tagihan</h4>
+      <div class="table-wrap billing-modal-table-wrap">
+        <table class="billing-modal-items-table">
+          <thead>
+            <tr>
+              <th>Jenis</th>
+              <th>Uraian</th>
+              <th class="is-numeric">Qty</th>
+              <th class="is-numeric">Harga</th>
+              <th class="is-numeric">Subtotal</th>
+            </tr>
+          </thead>
+          <tbody id="billing-modal-items-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="billing-modal-section" id="billing-modal-history-section" hidden aria-label="Riwayat pembayaran sebelumnya">
+      <h4>Riwayat Pembayaran Tercatat</h4>
+      <ul class="billing-modal-payments" id="billing-modal-payments-list"></ul>
+    </section>
+
+    <section class="billing-modal-totals" aria-label="Ringkasan nominal pembayaran">
+      <article>
+        <span>Total Tagihan</span>
+        <strong id="billing-modal-total">Rp0</strong>
+      </article>
+      <article>
+        <span>Sudah Dibayar</span>
+        <strong id="billing-modal-paid">Rp0</strong>
+      </article>
+      <article class="is-remaining">
+        <span>Sisa Pembayaran</span>
+        <strong id="billing-modal-remaining">Rp0</strong>
+      </article>
+    </section>
+
+    <div class="notice warning billing-modal-alert" id="billing-modal-overpaid-note" hidden role="status"></div>
+    <div class="error billing-modal-alert" id="billing-modal-tariff-alert" hidden role="alert"></div>
+
+    <form method="post" id="billing-payment-form" class="billing-payment-form" novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="mulai" value="{{ mulai }}">
+      <input type="hidden" name="sampai" value="{{ sampai }}">
+      <input type="hidden" name="status" value="{{ active_status }}" data-billing-status-input>
+      <input type="hidden" name="return_to" value="{{ page_mode }}">
+
+      <div class="billing-modal-fields" id="billing-modal-fields">
+        <label for="modal-jumlah-bayar">Nominal yang dibayarkan (Rp)
+          <input id="modal-jumlah-bayar"
+                 name="jumlah_bayar"
+                 type="number"
+                 min="1"
+                 step="1"
+                 inputmode="numeric"
+                 required>
+          <small class="billing-field-hint" id="modal-amount-hint">Masukkan nominal pembayaran sesuai sisa tagihan.</small>
+        </label>
+        <label for="modal-metode-pembayaran">Metode pembayaran
+          <select id="modal-metode-pembayaran" name="metode_pembayaran" required>
+            <option value="Tunai">Tunai</option>
+            <option value="Debit">Debit</option>
+            <option value="Transfer">Transfer</option>
+          </select>
+        </label>
+      </div>
+
+      <p class="error billing-inline-error" id="modal-amount-error" hidden role="alert"></p>
+
+      <div class="user-dialog-actions billing-modal-actions">
+        <button type="button" class="button-link button-link-secondary" data-billing-modal-close id="modal-cancel-btn">Batal</button>
+        <a class="button-link button-link-secondary" id="modal-receipt-link" href="#">Lihat / Cetak Kuitansi</a>
+        <button type="submit" class="button-link" id="modal-submit-btn">Konfirmasi Pembayaran</button>
+      </div>
+    </form>
+  </div>
+</dialog>
+{% endblock %}

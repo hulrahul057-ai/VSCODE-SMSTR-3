@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="page-heading">
+  <div>
+    <h2>Edit Kunjungan</h2>
+    <p>{{ visit.no_rm }} · {{ visit.nama }}</p>
+  </div>
+</header>
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+<section class="panel">
+  <p class="context-note">Perubahan hanya mencakup data kunjungan. Catatan SOAP, diagnosis, resep, dan tagihan tidak diubah. Poli tidak dapat diganti setelah data klinis atau resep dibuat.</p>
+  <form method="post" class="grid">
+    {% if remote_mode %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
+    <label>Tanggal kunjungan
+      <input type="date" name="tanggal" value="{{ form_data.get('tanggal', '') }}" required>
+    </label>
+    <label>Poli
+      <select name="kode_poli" required>
+        {% for item in poli %}
+        <option value="{{ item.kode_poli }}" {% if item.kode_poli == form_data.get('kode_poli') %}selected{% endif %}>{{ item.nama_poli }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Dokter sesuai jadwal
+      <select name="id_nakes" required>
+        {% for doctor in doctors %}
+        <option value="{{ doctor.id_nakes }}" {% if doctor.id_nakes|string == form_data.get('id_nakes') %}selected{% endif %}>{{ doctor.nama }} — {{ doctor.profesi }} — Kode {{ doctor.kode_dokter or 'Belum ada' }} — No. STR {{ doctor.no_str }}</option>
+        {% else %}
+        <option value="" disabled selected>Belum ada dokter terdaftar</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="full-span">Keluhan utama
+      <input name="keluhan" value="{{ form_data.get('keluhan', '') }}" required>
+    </label>
+    <div class="actions">
+      <button type="submit">Simpan perubahan</button>
+      <a class="button-secondary" href="{{ url_for('riwayat_pasien', pasien_id=visit.pasien_id) }}">Batal</a>
+    </div>
+  </form>
+</section>
+{% endblock %}

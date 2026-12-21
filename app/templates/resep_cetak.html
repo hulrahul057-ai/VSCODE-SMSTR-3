@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="page-heading print-hidden">
+  <div>
+    <h2>Cetak Resep</h2>
+    <p>Nomor resep {{ prescription.nomor_resep }}</p>
+  </div>
+  <button type="button" onclick="window.print()">Cetak resep</button>
+</header>
+<article class="panel receipt">
+  <header class="receipt-letterhead">
+    <h1>{{ clinic.nama }}</h1>
+    {% if clinic.alamat %}<p>{{ clinic.alamat }}</p>{% endif %}
+    {% if clinic.telepon %}<p>Telepon: {{ clinic.telepon }}</p>{% endif %}
+    {% if clinic.email %}<p>Email: {{ clinic.email }}</p>{% endif %}
+    {% if clinic.izin %}<p>Izin: {{ clinic.izin }}</p>{% endif %}
+    <hr>
+    <h2>RESEP</h2>
+  </header>
+  <dl class="visit-details">
+    <div><dt>Nomor resep</dt><dd>{{ prescription.nomor_resep }}</dd></div>
+    <div><dt>Tanggal resep</dt><dd>{{ prescription.tanggal }}</dd></div>
+    <div><dt>Pasien</dt><dd>{{ prescription.no_rm }} · {{ prescription.nama }}</dd></div>
+    <div><dt>Tanggal lahir</dt><dd>{{ prescription.tanggal_lahir }}</dd></div>
+    <div><dt>Jenis kelamin</dt><dd>{{ prescription.jenis_kelamin }}</dd></div>
+    <div><dt>Dokter</dt><dd>{{ prescription.dibuat_oleh or prescription.doctor_name }}</dd></div>
+    <div><dt>Kunjungan</dt><dd>{{ prescription.kunjungan_id }} · {{ prescription.tanggal_kunjungan }}</dd></div>
+  </dl>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Obat</th><th>Dosis</th><th>Frekuensi</th><th>Jumlah</th><th>Aturan pakai</th></tr>
+      </thead>
+      <tbody>
+      {% for item in items %}
+        <tr>
+          <td>{{ item.nama_obat }} {{ item.kekuatan }} ({{ item.satuan }})</td>
+          <td>{{ item.dosis }} {{ item.satuan }}</td>
+          <td>{{ item.frekuensi }} kali sehari</td>
+          <td>{{ item.jumlah }}</td>
+          <td>{{ item.aturan_pakai }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if prescription.alamat %}<p>Alamat pasien: {{ prescription.alamat }}</p>{% endif %}
+</article>
+{% endblock %}

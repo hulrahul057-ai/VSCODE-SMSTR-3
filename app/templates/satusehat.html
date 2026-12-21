@@ -1,0 +1,150 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="page-heading">
+  <div>
+    <h2>Sinkronisasi SATUSEHAT</h2>
+    <p>{{ role_description }}</p>
+  </div>
+</header>
+
+<section class="satusehat-simulation-notice" role="note" aria-label="Informasi simulasi">
+  <strong>MODE SIMULASI — {{ role_label }}</strong>
+  <p>
+    Sinkronisasi API SATUSEHAT belum diaktifkan pada fitur ini. Halaman ini hanya menampilkan pratinjau
+    pemetaan HL7 FHIR R4 dari data yang sudah tersimpan. Tombol simulasi tidak
+    mengirim data dan tidak mengubah data klinis.
+  </p>
+</section>
+
+{% if is_admin %}
+<section class="panel satusehat-config-panel">
+  <div>
+    <h3>Konfigurasi simulasi</h3>
+    <p>Pengaturan ini sementara, berlaku di proses aplikasi saat ini, dan kembali ke nilai awal setelah aplikasi dimulai ulang.</p>
+  </div>
+  <form method="post" class="satusehat-config-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="configure">
+    <label for="simulation-outcome">Hasil simulasi berikutnya</label>
+    <select id="simulation-outcome" name="simulation_outcome">
+      {% for value, label in simulation_outcomes.items() %}
+      <option value="{{ value }}" {% if simulation_outcome == value %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <button type="submit" class="secondary">Simpan konfigurasi</button>
+  </form>
+</section>
+{% endif %}
+
+<section class="summary-grid satusehat-summary" aria-label="Ringkasan pemetaan">
+  <article class="summary-card">
+    <span>Data tersedia</span>
+    <strong>{{ total_items }}</strong>
+    <small>Kelompok data dari rekam medis</small>
+  </article>
+  <article class="summary-card">
+    <span>Belum Disinkronkan</span>
+    <strong>{{ counts["Belum Disinkronkan"] }}</strong>
+    <small>Belum pernah dijalankan dalam simulasi</small>
+  </article>
+  <article class="summary-card">
+    <span>Menunggu</span>
+    <strong>{{ counts["Menunggu"] }}</strong>
+    <small>Status simulasi saat ini</small>
+  </article>
+  <article class="summary-card">
+    <span>Berhasil / Gagal</span>
+    <strong>{{ counts["Berhasil"] }} / {{ counts["Gagal"] }}</strong>
+    <small>Hasil simulasi, bukan pengiriman SATUSEHAT</small>
+  </article>
+</section>
+
+<section class="panel satusehat-items-panel">
+  <div class="satusehat-section-heading">
+    <div>
+      <h3>Ringkasan dan pemetaan data</h3>
+      <p>Hanya data yang tersedia untuk role Anda yang ditampilkan.</p>
+    </div>
+  </div>
+  <div class="satusehat-item-list">
+    {% for item in items %}
+    <article class="satusehat-item">
+      <div class="satusehat-item-header">
+        <div>
+          <h4>{{ item.title }}</h4>
+          {% if is_admin %}<small>Role sumber: {{ role_labels[item.owner_role] }}</small>{% endif %}
+          <p>{{ item.summary }}</p>
+        </div>
+        <span class="satusehat-status satusehat-status-{{ item.status|lower|replace(' ', '-') }}">
+          {{ item.status }}{% if item.status != "Belum Disinkronkan" %} · Simulasi{% endif %}
+        </span>
+      </div>
+
+      <div class="satusehat-resource-tags" aria-label="Resource FHIR">
+        {% for resource_type in item.resource_types %}
+        <span>{{ resource_type }}</span>
+        {% endfor %}
+      </div>
+
+      <details class="satusehat-mapping-details">
+        <summary>Lihat detail pemetaan FHIR R4</summary>
+        <div class="satusehat-resource-list">
+          {% for resource in item.resources %}
+          <section class="satusehat-resource">
+            <h5>{{ resource.resourceType }}</h5>
+            <pre>{{ resource|tojson(indent=2) }}</pre>
+          </section>
+          {% endfor %}
+        </div>
+        <small class="satusehat-reference-note">
+          ID dan referensi lokal pada pratinjau bukan ID SATUSEHAT. Pemetaan
+          belum divalidasi terhadap fasilitas SATUSEHAT dan belum dikirim.
+        </small>
+      </details>
+
+      <form method="post" class="satusehat-sync-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="action" value="sync">
+        <input type="hidden" name="item_key" value="{{ item.key }}">
+        <button type="submit">Sinkronkan SATUSEHAT</button>
+      </form>
+    </article>
+    {% else %}
+    <p class="satusehat-empty-state">
+      Belum ada data yang sesuai untuk dipetakan pada role ini.
+    </p>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="panel satusehat-history-panel">
+  <div class="satusehat-section-heading">
+    <div>
+      <h3>Riwayat aktivitas simulasi</h3>
+      <p>Riwayat ini sementara di memori proses aplikasi dan tidak disimpan ke database.</p>
+    </div>
+  </div>
+  <div class="table-wrap" role="region" aria-label="Riwayat aktivitas simulasi" tabindex="0">
+    <table>
+      <thead>
+        <tr><th>Waktu</th><th>Data</th><th>Role</th><th>Pelaksana</th><th>Resource</th><th>Status</th><th>Aktivitas</th></tr>
+      </thead>
+      <tbody>
+      {% for event in history %}
+        <tr>
+          <td>{{ event.timestamp }}</td>
+          <td>{{ event.item_label }}</td>
+          <td>{{ role_labels[event.role] }}</td>
+          <td>{{ event.actor }}</td>
+          <td>{{ event.resource_types|join(", ") }}</td>
+          <td>{{ event.status }} · Simulasi</td>
+          <td>{{ event.message }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="7">Belum ada aktivitas simulasi.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

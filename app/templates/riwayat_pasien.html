@@ -1,0 +1,218 @@
+{% extends "base.html" %}
+{% from "_stat_icons.html" import stat_icon %}
+{% block content %}
+<header class="page-heading">
+  <div>
+    <h2>Riwayat Pasien</h2>
+    <p>{{ pasien.nama }} · No. RM {{ pasien.no_rm }}</p>
+  </div>
+  <div class="actions history-actions">
+    <a class="button-secondary" href="{{ url_for('pasien') }}">Kembali ke pasien</a>
+    <button type="button" class="secondary" onclick="window.print()">Cetak laporan</button>
+  </div>
+</header>
+
+<section class="summary-grid" aria-label="Ringkasan pasien">
+  <article class="summary-card">
+    {{ stat_icon('birthdate') }}
+    <span>Tanggal lahir</span>
+    <strong>{{ pasien.tanggal_lahir or 'Belum tercatat' }}</strong>
+  </article>
+  <article class="summary-card">
+    {{ stat_icon('gender') }}
+    <span>Jenis kelamin</span>
+    <strong>{{ pasien.jenis_kelamin or 'Belum tercatat' }}</strong>
+  </article>
+  <article class="summary-card">
+    {{ stat_icon('visits') }}
+    <span>Total kunjungan</span>
+    <strong>{{ visits|length }}</strong>
+  </article>
+</section>
+
+<section class="panel">
+  <h3>Riwayat alergi dan penyakit</h3>
+  <dl class="visit-details">
+    <div>
+      <dt>Alergi</dt>
+      <dd>{{ pasien.allergy_type|allergy_type_label }}{% if pasien.allergy_details %}: {{ pasien.allergy_details }}{% endif %}</dd>
+    </div>
+    <div>
+      <dt>Riwayat penyakit</dt>
+      <dd>
+        {{ pasien.disease_history_status|disease_history_status_label }}
+        {% if pasien.disease_history_status == 'yes' %}
+        — {{ pasien.disease_history_name }}: {{ pasien.disease_history_details }}
+        {% endif %}
+      </dd>
+    </div>
+  </dl>
+</section>
+
+<section class="history-list" aria-label="Riwayat kunjungan pasien">
+  <h3>Riwayat kunjungan</h3>
+  {% for visit in visits %}
+  <article class="panel visit-card">
+    <header class="visit-heading">
+      <div>
+        <h4>{{ visit.tanggal }} · {{ visit.nama_poli }}</h4>
+        <p>{{ visit.doctor_name or 'Dokter belum ditentukan' }}</p>
+      </div>
+      <div class="visit-heading-actions">
+        <span class="visit-status">{{ visit.status|visit_status }}</span>
+        {% if can_edit_visits %}
+        <a class="button-secondary" href="{{ url_for('edit_kunjungan', kunjungan_id=visit.id) }}">Edit kunjungan</a>
+        <form class="delete-visit-form" method="post" action="{{ url_for('hapus_kunjungan', kunjungan_id=visit.id) }}"
+              onsubmit="return confirm('Hapus kunjungan ini beserta catatan klinis, diagnosis, resep, dan tagihan terkait? Riwayat skrining pasien tetap tersimpan dan stok obat tidak dikembalikan.');">
+          {% if remote_mode %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
+          <button type="submit" class="danger-button">Hapus</button>
+        </form>
+        {% endif %}
+      </div>
+    </header>
+
+    <dl class="visit-details">
+      {% if visit.nomor_antrean %}
+      <div><dt>No. antrean</dt><dd>{{ visit.kode_poli }}-{{ "%03d"|format(visit.nomor_antrean) }}</dd></div>
+      {% endif %}
+      <div><dt>Keluhan</dt><dd>{{ visit.keluhan or 'Belum tercatat' }}</dd></div>
+      {% if visit.tanggal_pemeriksaan %}
+      <div><dt>Tanggal pemeriksaan</dt><dd>{{ visit.tanggal_pemeriksaan }}</dd></div>
+      {% endif %}
+      {% if visit.subjektif %}<div><dt>Subjektif</dt><dd>{{ visit.subjektif }}</dd></div>{% endif %}
+      {% if visit.objektif %}<div><dt>Objektif</dt><dd>{{ visit.objektif }}</dd></div>{% endif %}
+      {% if visit.assessment %}<div><dt>Asesmen</dt><dd>{{ visit.assessment }}</dd></div>{% endif %}
+      {% if visit.plan %}<div><dt>Rencana</dt><dd>{{ visit.plan }}</dd></div>{% endif %}
+      {% if visit.tindakan %}<div><dt>Tindakan</dt><dd>{{ visit.tindakan }}</dd></div>{% endif %}
+      {% if visit.dicatat_oleh %}<div><dt>Dicatat oleh</dt><dd>{{ visit.dicatat_oleh }}</dd></div>{% endif %}
+      {% if visit.dicatat_pada %}<div><dt>Waktu pencatatan</dt><dd>{{ visit.dicatat_pada }}</dd></div>{% endif %}
+    </dl>
+
+    <div class="history-subsection">
+      <h5>Diagnosis</h5>
+      {% for diagnosis in visit.diagnoses %}
+      <p>{{ diagnosis.kode_icd }} · {{ diagnosis.nama_diagnosis }} ({{ diagnosis.jenis }})</p>
+      {% else %}
+      <p class="context-note">Belum ada diagnosis tercatat.</p>
+      {% endfor %}
+    </div>
+
+    <div class="history-subsection">
+      <h5>Tanda vital dan observasi</h5>
+      {% if visit.observations %}
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Pemeriksaan</th><th>Hasil</th></tr></thead>
+          <tbody>
+          {% for observation in visit.observations %}
+          <tr><td>{{ observation.nama_pemeriksaan }}</td><td>{{ observation.nilai }} {{ observation.satuan }}</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <p class="context-note">Belum ada observasi tercatat untuk kunjungan ini.</p>
+      {% endif %}
+    </div>
+
+    <div class="history-subsection">
+      <h5>Pemeriksaan laboratorium</h5>
+      {% if visit.lab_results %}
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Pemeriksaan / LOINC</th><th>Kategori / spesimen</th><th>Hasil</th><th>Nilai rujukan</th><th>Status / petugas</th></tr>
+          </thead>
+          <tbody>
+          {% for result in visit.lab_results %}
+          <tr>
+            <td><a href="{{ result.loinc_source }}" target="_blank" rel="noopener">{{ result.nama_pemeriksaan }} · {{ result.loinc_code }}</a></td>
+            <td>{{ result.kategori }} · {{ result.spesimen }} / {{ result.metode }}</td>
+            <td>
+              {% if result.status == 'selesai' %}
+                {% if result.result_numeric is not none %}{{ result.result_numeric }} {{ result.unit }}{% else %}{{ result.result_text or '—' }}{% endif %}
+              {% else %}Belum ada hasil{% endif %}
+            </td>
+            <td>{{ result.reference_range or '—' }}</td>
+            <td>
+              {% if result.status == 'selesai' %}Selesai · {{ result.performed_by }} · {{ result.performed_at }}
+              {% elif result.status == 'diproses' %}Sedang diproses · {{ result.requested_by }}
+              {% else %}Menunggu laboratorium · {{ result.requested_by }}{% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <p class="context-note">Belum ada permintaan pemeriksaan laboratorium pada kunjungan ini.</p>
+      {% endif %}
+    </div>
+
+    <div class="history-subsection">
+      <h5>Resep dan obat</h5>
+      {% for prescription in visit.prescriptions %}
+      <div class="prescription-history">
+        <p><strong>{{ prescription.nomor_resep }}</strong> · {{ prescription.tanggal_resep }} · {{ prescription.status_resep|prescription_status }}</p>
+        {% if prescription.medicines %}
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Obat</th><th>Dosis</th><th>Frekuensi</th><th>Jumlah</th><th>Aturan pakai</th></tr></thead>
+            <tbody>
+            {% for medicine in prescription.medicines %}
+            <tr>
+              <td>{{ medicine.nama_obat }} {{ medicine.kekuatan }} ({{ medicine.satuan }})</td>
+              <td>{{ medicine.dosis }} {{ medicine.satuan }}</td>
+              <td>{{ medicine.frekuensi }} kali sehari</td>
+              <td>{{ medicine.jumlah }}</td>
+              <td>{{ medicine.aturan_pakai }}</td>
+            </tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% else %}
+        <p class="context-note">Belum ada rincian obat.</p>
+        {% endif %}
+        {% if prescription.dibuat_oleh %}<p>Dokter: {{ prescription.dibuat_oleh }} · {{ prescription.dibuat_pada }}</p>{% endif %}
+        {% if can_view_billing %}<p class="billing-history">
+          Tagihan: Rp{{ "%.0f"|format(prescription.jumlah_tagihan|float) }} ·
+          Dibayar: Rp{{ "%.0f"|format(prescription.jumlah_bayar|float) }} ·
+          Status: {{ prescription.status_pembayaran }}
+        </p>{% endif %}
+      </div>
+      {% else %}
+      <p class="context-note">Belum ada resep untuk kunjungan ini.</p>
+      {% endfor %}
+    </div>
+  </article>
+  {% else %}
+  <div class="panel"><p>Belum ada kunjungan tercatat untuk pasien ini.</p></div>
+  {% endfor %}
+</section>
+
+<section class="panel table-panel">
+  <h3>Riwayat skrining</h3>
+  <div class="table-wrap" role="region" aria-label="Riwayat skrining pasien" tabindex="0">
+    <table>
+      <thead>
+        <tr><th>Tanggal</th><th>Tekanan darah</th><th>Suhu</th><th>Berat</th><th>Tinggi</th><th>Merokok</th></tr>
+      </thead>
+      <tbody>
+      {% for screening in screenings %}
+      <tr>
+        <td>{{ screening.tgl_ukur }}</td>
+        <td>{{ screening.sistolik }}/{{ screening.diastolik }} mmHg</td>
+        <td>{{ screening.suhu or '—' }}</td>
+        <td>{{ screening.berat_kg or '—' }}{% if screening.berat_kg %} kg{% endif %}</td>
+        <td>{{ screening.tinggi_cm or '—' }}{% if screening.tinggi_cm %} cm{% endif %}</td>
+        <td>{% if screening.merokok is none %}—{% elif screening.merokok %}Ya{% else %}Tidak{% endif %}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="6">Belum ada skrining tercatat.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

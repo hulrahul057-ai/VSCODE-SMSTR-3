@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="page-heading">
+  <div>
+    <h2>Audit Trail</h2>
+    <p>Jejak perubahan pemeriksaan yang dicatat oleh basis data.</p>
+  </div>
+</header>
+<section class="panel table-panel">
+<div class="table-wrap" role="region" aria-label="Tabel audit" tabindex="0">
+<table>
+  <thead>
+    <tr>
+      <th>Waktu</th><th>Pengguna</th><th>Aksi</th>
+      <th>Tabel</th><th>Nilai lama</th><th>Nilai baru</th>
+    </tr>
+  </thead>
+  <tbody>
+  {% for r in rows %}
+    <tr>
+      <td>{{ r.waktu }}</td><td>{{ r.pengguna }}</td><td>{{ r.aksi }}</td>
+      <td>{{ r.tabel_tujuan }}</td><td>{{ r.nilai_lama or '-' }}</td>
+      <td>{{ r.nilai_baru or '-' }}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="6">Belum ada perubahan pemeriksaan yang dicatat.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+</section>
+{% endblock %}

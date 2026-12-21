@@ -1,0 +1,363 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="page-heading">
+  <div>
+    <h2>{% if session.get('user_role') == 'nurse' %}Triase Perawat{% else %}Pemeriksaan Pasien{% endif %}</h2>
+    <p>Perawat melakukan triase; dokter mencatat diagnosis dan hasil pemeriksaan.</p>
+  </div>
+</header>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+<script id="dental-diagnosis-catalog" type="application/json">{{ dental_diagnoses|tojson }}</script>
+<script id="kia-diagnosis-catalog" type="application/json">{{ kia_diagnoses|tojson }}</script>
+<script id="general-diagnosis-catalog" type="application/json">{{ general_diagnoses|tojson }}</script>
+<script id="dental-action-catalog" type="application/json">{{ dental_actions|tojson }}</script>
+<section class="panel">
+  <h3>{% if session.get('user_role') == 'nurse' %}Triase Perawat{% elif is_remote_doctor %}Diagnosis dan Hasil Dokter{% else %}Pemeriksaan Klinis{% endif %}</h3>
+{% if session.get('user_role') == 'nurse' %}
+<div class="table-wrap nurse-queue-wrap" role="region" aria-label="Kunjungan menunggu triase" tabindex="0">
+  <table class="nurse-queue-table">
+    <thead><tr><th>Pasien</th><th>No. RM</th><th>Poli</th><th>Antrean</th><th>Status</th><th>Aksi</th></tr></thead>
+    <tbody>
+    {% for k in kunjungan %}
+      <tr>
+        <td><strong>{{ k.nama }}</strong></td>
+        <td>{{ k.no_rm }}</td>
+        <td>{{ k.nama_poli or k.kode_poli }}</td>
+        <td>{% if k.nomor_antrean %}{{ k.kode_poli }}-{{ "%03d"|format(k.nomor_antrean) }}{% else %}—{% endif %}</td>
+        <td>{{ k.status|visit_status }}</td>
+        <td>
+          <button type="button" class="nurse-start-exam-button"
+                  data-nurse-exam-open
+                  data-visit-id="{{ k.id }}"
+                  data-patient-name="{{ k.nama }}"
+                  data-patient-meta="{{ k.no_rm }} · {{ k.nama_poli or k.kode_poli }}"
+                  data-allergy-type="{{ k.allergy_type or '' }}"
+                  data-allergy-details="{{ k.allergy_details or '' }}"
+                  data-disease-history-status="{{ k.disease_history_status or '' }}"
+                  data-disease-history-name="{{ k.disease_history_name or '' }}"
+                  data-disease-history-details="{{ k.disease_history_details or '' }}">
+            Mulai Periksa
+          </button>
+        </td>
+      </tr>
+    {% else %}
+      <tr><td colspan="6" class="nurse-queue-empty">Tidak ada kunjungan yang menunggu triase.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% if selected_visit %}
+<dialog class="user-dialog nurse-triage-dialog"
+        id="nurse-triage-dialog"
+        data-nurse-open-on-load="{{ 'true' if (request.args.get('kunjungan_id') or (request.method == 'POST' and error)) else 'false' }}"
+        aria-labelledby="nurse-triage-title">
+  <div class="user-dialog-form nurse-triage-dialog-shell">
+    <div class="user-dialog-heading">
+      <div>
+              <h3 id="nurse-triage-title">Triase Pemeriksaan</h3>
+      </div>
+      <button type="button" class="dialog-close" data-nurse-dialog-close aria-label="Tutup">×</button>
+    </div>
+    <div class="nurse-modal-identity" aria-live="polite">
+      <span>Pasien</span>
+      <strong data-nurse-modal-patient>{{ selected_visit.nama }}</strong>
+      <small data-nurse-modal-meta>{{ selected_visit.no_rm }} · {{ selected_visit.nama_poli or selected_visit.kode_poli }}</small>
+    </div>
+{% endif %}
+{% endif %}
+{% if remote_mode and session.get('user_role') == 'doctor' %}
+<form method="get" class="grid">
+  <label class="full-span">Pilih kunjungan
+    <select name="kunjungan_id" required {% if not kunjungan %}disabled{% endif %}>
+      {% for k in kunjungan %}
+      <option value="{{ k.id }}" data-poli="{{ k.kode_poli }}"
+              data-poli-name="{{ k.nama_poli or k.kode_poli }}"
+              {% if k.id == selected_visit_id %}selected{% endif %}>
+        {{ k.no_rm }} - {{ k.nama }} · {{ k.nama_poli or k.kode_poli }}
+        ({{ k.status|visit_status }})
+      </option>
+      {% else %}
+      <option value="" selected>Tidak ada kunjungan siap; pastikan dokter ditugaskan dan triase Perawat disimpan</option>
+      {% endfor %}
+    </select>
+  </label>
+  <div class="actions"><button type="submit" {% if not kunjungan %}disabled{% endif %}>Buka kunjungan</button></div>
+</form>
+{% endif %}
+{% if is_doctor and selected_visit %}
+{% include "_doctor_triage_summary.html" %}
+{% if remote_mode and selected_visit_status not in ('in_progress', 'sedang diperiksa') %}
+<p class="context-note">Kunjungan harus dimulai sebelum formulir pemeriksaan dapat dibuka.</p>
+<form method="post" action="{{ url_for('ubah_status_kunjungan', kunjungan_id=selected_visit_id) }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="action" value="start_exam">
+  <button type="submit">Mulai Periksa</button>
+</form>
+{% else %}
+<button type="button" class="doctor-exam-open" data-dialog-open="doctor-exam-dialog">
+  Mulai Periksa
+</button>
+{% endif %}
+{% endif %}
+{% set doctor_form_in_modal = is_doctor and selected_visit and (not remote_mode or selected_visit_status in ('in_progress', 'sedang diperiksa')) %}
+{% if doctor_form_in_modal %}
+<dialog class="user-dialog doctor-exam-dialog" id="doctor-exam-dialog"
+        data-open-on-load="{{ 'true' if (request.args.get('open_exam') == '1' or (request.method == 'POST' and error)) else 'false' }}"
+        aria-labelledby="doctor-exam-title">
+  <div class="user-dialog-form doctor-exam-dialog-shell">
+    <div class="user-dialog-heading">
+      <div>
+        <p class="eyebrow">PEMERIKSAAN DOKTER</p>
+        <h3 id="doctor-exam-title">Pemeriksaan dan Diagnosis</h3>
+      </div>
+      <button type="button" class="dialog-close" data-dialog-close aria-label="Tutup">×</button>
+    </div>
+    <div class="doctor-dialog-reference">
+      {% include "_doctor_triage_summary.html" %}
+    </div>
+{% endif %}
+{% if (not remote_mode or session.get('user_role') != 'doctor' or selected_visit_status in ('in_progress', 'sedang diperiksa')) and (session.get('user_role') != 'nurse' or selected_visit) %}
+<form method="post" class="grid{% if session.get('user_role') == 'nurse' %} nurse-exam-form{% endif %}"
+      {% if session.get('user_role') == 'nurse' %}data-nurse-exam-form data-form-error="{{ error or '' }}"{% endif %}>
+  {% if remote_mode %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
+  {% if session.get('user_role') == 'nurse' %}
+  <input type="hidden" name="kunjungan_id" value="{{ selected_visit_id }}" data-nurse-visit-id>
+  {% endif %}
+  {% if session.get('user_role') == 'nurse' %}
+  <div class="context-note full-span nurse-selected-visit">
+    Pemeriksaan untuk pasien yang dipilih pada daftar kunjungan.
+  </div>
+  {% elif remote_mode and session.get('user_role') == 'doctor' %}
+  <input type="hidden" name="kunjungan_id" value="{{ selected_visit_id }}">
+  {% else %}
+  <label class="full-span">Kunjungan
+    <select name="kunjungan_id" required>
+      {% for k in kunjungan %}<option value="{{ k.id }}" data-poli="{{ k.kode_poli }}" data-poli-name="{{ k.nama_poli or k.kode_poli }}" {% if k.id == selected_visit_id %}selected{% endif %}>{{ k.no_rm }} - {{ k.nama }} · {{ k.nama_poli or k.kode_poli }} ({{ k.kode_poli }}){% if k.nomor_antrean %} · Antrean {{ k.kode_poli }}-{{ "%03d"|format(k.nomor_antrean) }}{% endif %}</option>{% endfor %}
+      {% if not kunjungan %}<option value="" disabled selected>Tidak ada kunjungan yang ditugaskan kepada Anda</option>{% endif %}
+    </select>
+  </label>
+  {% endif %}
+  {% if session.get('user_role') == 'nurse' %}
+  <details class="nurse-exam-section full-span" data-nurse-section="history">
+    <summary>
+      <span class="nurse-section-title">Riwayat kesehatan</span>
+      <span class="nurse-section-status" data-section-status>Belum lengkap</span>
+    </summary>
+    <div class="details-content nurse-section-grid">
+      <label>Status atau jenis alergi
+        <select name="allergy_type" required>
+          <option value="">Pilih status alergi</option>
+          <option value="drug" {% if health_history_form_data.get('allergy_type') == 'drug' %}selected{% endif %}>Obat</option>
+          <option value="food" {% if health_history_form_data.get('allergy_type') == 'food' %}selected{% endif %}>Makanan</option>
+          <option value="other" {% if health_history_form_data.get('allergy_type') == 'other' %}selected{% endif %}>Lainnya</option>
+          <option value="none" {% if health_history_form_data.get('allergy_type') == 'none' %}selected{% endif %}>Tidak ada alergi</option>
+          <option value="unknown" {% if health_history_form_data.get('allergy_type') == 'unknown' %}selected{% endif %}>Belum diketahui</option>
+        </select>
+      </label>
+      <div class="full-span" data-allergy-details-group>
+        <label>Keterangan alergi
+          <textarea name="allergy_details" placeholder="Sebutkan pemicu dan reaksi alergi">{{ health_history_form_data.get('allergy_details', '') if request.method != 'POST' else request.form.get('allergy_details', '') }}</textarea>
+        </label>
+      </div>
+      <label class="full-span">Apakah pasien memiliki riwayat penyakit?
+        <select name="disease_history_status" required>
+          <option value="">Pilih status riwayat penyakit</option>
+          <option value="yes" {% if health_history_form_data.get('disease_history_status') == 'yes' %}selected{% endif %}>Ada</option>
+          <option value="no" {% if health_history_form_data.get('disease_history_status') == 'no' %}selected{% endif %}>Tidak ada</option>
+          <option value="unknown" {% if health_history_form_data.get('disease_history_status') == 'unknown' %}selected{% endif %}>Belum diketahui</option>
+        </select>
+      </label>
+      <div class="full-span nurse-conditional-fields" data-disease-history-fields>
+        <label>Nama penyakit
+          <input name="disease_history_name" value="{{ health_history_form_data.get('disease_history_name', '') if request.method != 'POST' else request.form.get('disease_history_name', '') }}" placeholder="Nama penyakit">
+        </label>
+        <label>Keterangan riwayat penyakit
+          <textarea name="disease_history_details" placeholder="Keterangan tambahan">{{ health_history_form_data.get('disease_history_details', '') if request.method != 'POST' else request.form.get('disease_history_details', '') }}</textarea>
+        </label>
+      </div>
+    </div>
+  </details>
+  <details class="nurse-exam-section full-span" data-nurse-section="vitals">
+    <summary>
+      <span class="nurse-section-title">Tanda vital</span>
+      <span class="nurse-section-status" data-section-status>Belum lengkap</span>
+    </summary>
+    <div class="details-content nurse-section-grid">
+      <label>Tekanan sistolik (mmHg) <input name="tekanan_sistolik" value="{{ request.form.get('tekanan_sistolik', '') if request.method == 'POST' else '' }}" type="number" inputmode="decimal" min="70" max="250" required></label>
+      <label>Tekanan diastolik (mmHg) <input name="tekanan_diastolik" value="{{ request.form.get('tekanan_diastolik', '') if request.method == 'POST' else '' }}" type="number" inputmode="decimal" min="30" max="200" required></label>
+      <label>Suhu tubuh (°C) <input name="suhu" value="{{ request.form.get('suhu', '') if request.method == 'POST' else '' }}" type="number" inputmode="decimal" min="30" max="45" step="0.1" required></label>
+      <label>Berat badan (kg) <input name="berat" value="{{ request.form.get('berat', '') if request.method == 'POST' else '' }}" type="number" inputmode="decimal" min="1" max="500" step="0.1" required></label>
+      <label>Tinggi badan (cm) <input name="tinggi" value="{{ request.form.get('tinggi', '') if request.method == 'POST' else '' }}" type="number" inputmode="numeric" min="1" max="300" required></label>
+    </div>
+  </details>
+  <details class="nurse-exam-section full-span" data-nurse-section="condition">
+    <summary>
+      <span class="nurse-section-title">Kondisi pasien</span>
+      <span class="nurse-section-status" data-section-status>Belum lengkap</span>
+    </summary>
+    <div class="details-content nurse-section-grid">
+      <label>Status merokok
+        <select name="merokok" required>
+          <option value="">Pilih status merokok</option>
+          <option value="0" {% if request.method == 'POST' and request.form.get('merokok') == '0' %}selected{% endif %}>Tidak merokok</option>
+          <option value="1" {% if request.method == 'POST' and request.form.get('merokok') == '1' %}selected{% endif %}>Merokok</option>
+        </select>
+      </label>
+      <label class="full-span">Keluhan / subjektif
+        <textarea name="subjektif" placeholder="Keluhan utama pasien" required>{{ request.form.get('subjektif', '') if request.method == 'POST' else '' }}</textarea>
+      </label>
+      <label class="full-span">Hasil pemeriksaan fisik
+        <textarea name="objektif_fisik" placeholder="Temuan pemeriksaan fisik" required>{{ request.form.get('objektif_fisik', '') if request.method == 'POST' else '' }}</textarea>
+      </label>
+      <div class="nurse-triage-summary full-span" aria-live="polite">
+        <p><strong>Ringkasan keluhan:</strong> <span data-triage-subjective>Belum diisi</span></p>
+        <p><strong>Ringkasan pemeriksaan:</strong> <span data-triage-objective>Lengkapi tanda vital dan pemeriksaan fisik untuk melihat ringkasan.</span></p>
+      </div>
+      <label class="full-span">Catatan perawat (opsional)
+        <textarea name="tindakan" placeholder="Catatan tambahan untuk melengkapi triase">{{ request.form.get('tindakan', '') if request.method == 'POST' else '' }}</textarea>
+      </label>
+    </div>
+  </details>
+  {% endif %}
+    {% if not is_remote_doctor and session.get('user_role') != 'nurse' %}
+  <label>Tekanan sistolik (mmHg) <input name="tekanan_sistolik" type="number" inputmode="decimal" min="70" max="250" required></label>
+  <label>Tekanan diastolik (mmHg) <input name="tekanan_diastolik" type="number" inputmode="decimal" min="30" max="200" required></label>
+  <label>Suhu tubuh (°C) <input name="suhu" type="number" inputmode="decimal" min="30" max="45" step="0.1" required></label>
+  <label>Berat badan (kg) <input name="berat" type="number" inputmode="decimal" min="1" max="500" step="0.1" required></label>
+  <label>Tinggi badan (cm) <input name="tinggi" type="number" inputmode="numeric" min="1" max="300" required></label>
+  <label>Status merokok
+    <select name="merokok" required>
+      <option value="">Pilih status merokok</option>
+      <option value="0">Tidak merokok</option>
+      <option value="1">Merokok</option>
+    </select>
+  </label>
+  <label>Keluhan / subjektif <textarea name="subjektif" placeholder="Keluhan utama pasien" required></textarea></label>
+  <label>Hasil pemeriksaan fisik <textarea name="objektif_fisik" placeholder="Temuan pemeriksaan fisik" required></textarea></label>
+  {% endif %}
+  {% if session.get('user_role') != 'nurse' %}
+  <p class="context-note full-span" id="diagnosis-catalog-label">Master diagnosis: {{ selected_poli_name }} · {{ diagnosis_options|length }} kode tersedia.</p>
+  <label>Kode diagnosis ICD-10
+    <select name="kode_icd" id="diagnosis-code-select" required>
+      <option value="">Pilih diagnosis sesuai poli</option>
+      {% for code, name in diagnosis_options %}
+      <option value="{{ code }}" {% if code == selected_diagnosis_code %}selected{% endif %}>{{ code }} · {{ name }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>Nama diagnosis <input name="nama_diagnosis" value="{{ selected_diagnosis_name }}" placeholder="Terisi otomatis dari kode diagnosis" readonly></label>
+  {% endif %}
+  {% if session.get('user_role') != 'nurse' %}
+  <label>Diagnosis / assessment / hasil <textarea name="assessment" placeholder="Diagnosis klinis dan hasil pemeriksaan" required></textarea></label>
+  <label>Plan <textarea name="plan" placeholder="Rencana penatalaksanaan" required></textarea></label>
+  {% endif %}
+  {% if session.get('user_role') != 'nurse' %}
+  <div class="full-span" id="dental-action-field" hidden>
+    <label>Tindakan gigi (ICD-9-CM)
+      <select name="kode_tindakan">
+        <option value="">Pilih tindakan gigi</option>
+        {% for code, name in dental_actions %}
+        <option value="{{ code }}">{{ code }} · {{ name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+  </div>
+  <label class="full-span">Tindakan medis / catatan tambahan <textarea name="tindakan" placeholder="Tindakan atau catatan tambahan"></textarea></label>
+  {% endif %}
+  {% if session.get('user_role') != 'nurse' and (is_remote_doctor or not remote_mode) %}
+  <fieldset class="full-span">
+    <legend>Permintaan pemeriksaan laboratorium</legend>
+    <p class="context-note">Opsional. Cari berdasarkan nama atau kode LOINC. Daftar pilihan berasal dari master pemeriksaan yang dikelola Admin.</p>
+    {% if lab_tests %}
+    <div class="loinc-search" data-loinc-search>
+      <label for="loinc-search-input">Cari pemeriksaan laboratorium
+        <input id="loinc-search-input" type="search" autocomplete="off"
+               role="combobox" aria-autocomplete="list"
+               aria-controls="loinc-search-results" aria-expanded="false"
+               placeholder="Ketik nama pemeriksaan atau kode LOINC">
+      </label>
+      <ul class="loinc-search-results" id="loinc-search-results"
+          role="listbox" aria-label="Hasil pencarian pemeriksaan" hidden></ul>
+      <div class="loinc-selected" data-loinc-selected aria-live="polite"></div>
+      <div class="loinc-hidden-selections" data-loinc-hidden-selections>
+        {% for test in lab_tests %}
+        {% if test.id|string in selected_lab_test_ids %}
+        <input type="hidden" name="lab_test_ids" value="{{ test.id }}"
+               data-loinc-selection data-test-id="{{ test.id }}">
+        {% endif %}
+        {% endfor %}
+      </div>
+    </div>
+    <script type="application/json" id="loinc-catalog-data">{{ lab_tests|tojson }}</script>
+    {% else %}
+    <p class="empty-state">Master pemeriksaan belum berisi pilihan. Pemeriksaan dokter tetap dapat disimpan tanpa order laboratorium.</p>
+    {% endif %}
+    {% if is_doctor and saved_lab_orders %}
+    <div class="saved-lab-orders">
+      <h4>Permintaan laboratorium kunjungan ini</h4>
+      <ul>
+      {% for order in saved_lab_orders %}
+        <li>
+          <strong>{{ order.nama_pemeriksaan }}</strong>
+          <span>LOINC {{ order.loinc_code }} · {{ order.status|title }}</span>
+          {% if order.result_numeric is not none %}
+          <span>Hasil: {{ order.result_numeric }} {{ order.unit }}{% if order.reference_range %} · Rujukan {{ order.reference_range }}{% endif %}</span>
+          {% elif order.result_text %}
+          <span>Hasil: {{ order.result_text }}{% if order.reference_range %} · Rujukan {{ order.reference_range }}{% endif %}</span>
+          {% endif %}
+        </li>
+      {% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+  </fieldset>
+  {% endif %}
+  {% if session.get('user_role') == 'nurse' %}
+  <div class="actions nurse-exam-actions full-span">
+    <button type="submit">Simpan Pemeriksaan</button>
+  </div>
+  {% else %}
+  <div class="actions"><button type="submit">Simpan pemeriksaan</button></div>
+  {% endif %}
+</form>
+{% endif %}
+{% if doctor_form_in_modal %}
+  </div>
+</dialog>
+{% endif %}
+{% if session.get('user_role') == 'nurse' and selected_visit %}
+  </div>
+</dialog>
+{% endif %}
+</section>
+<section class="panel table-panel">
+<h3>Riwayat Pemeriksaan</h3>
+<div class="table-wrap" role="region" aria-label="Daftar pemeriksaan" tabindex="0">
+<table{% if session.get('user_role') == 'nurse' %} class="nurse-exam-history-table"{% endif %}>
+  {% if session.get('user_role') == 'nurse' %}
+  <thead><tr><th>Pasien</th><th>Keluhan / subjektif</th><th>Hasil pemeriksaan</th><th>Catatan perawat</th><th>Dicatat oleh</th><th>Waktu</th></tr></thead>
+  {% else %}
+  <thead><tr><th>No. Rekam Medis</th><th>Nama pasien</th><th>Tanda vital</th><th>Assessment</th><th>Plan</th><th>Tindakan</th><th>Dicatat oleh</th><th>Waktu</th></tr></thead>
+  {% endif %}
+  <tbody>
+  {% for r in rows %}
+  {% if session.get('user_role') == 'nurse' %}
+  <tr>
+    <td><strong>{{ r.nama }}</strong><small class="nurse-history-mrn">{{ r.no_rm }}</small></td>
+    <td>{{ r.subjektif or '—' }}</td>
+    <td>{{ r.objektif or '—' }}</td>
+    <td>{{ r.tindakan or '—' }}</td>
+    <td>{{ r.dicatat_oleh or '—' }}</td>
+    <td>{{ r.dicatat_pada or '—' }}</td>
+  </tr>
+  {% else %}
+  <tr><td>{{ r.no_rm }}</td><td>{{ r.nama }}</td><td>{{ r.objektif }}</td><td>{{ r.assessment }}</td><td>{{ r.plan }}</td><td>{{ r.tindakan }}</td><td>{{ r.dicatat_oleh }}</td><td>{{ r.dicatat_pada }}</td></tr>
+  {% endif %}
+  {% else %}
+  <tr><td colspan="{% if session.get('user_role') == 'nurse' %}6{% else %}8{% endif %}">Belum ada pemeriksaan tercatat.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+</section>
+{% endblock %}

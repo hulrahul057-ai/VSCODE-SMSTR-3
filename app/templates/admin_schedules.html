@@ -1,0 +1,176 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="page-heading">
+  <div>
+    <p class="eyebrow">ADMINISTRASI SISTEM</p>
+    <h2>Manajemen Jadwal Dokter</h2>
+    <p>Kelola jadwal praktik, kuota, status, duplikasi, dan perubahan libur dokter.</p>
+  </div>
+</header>
+
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+
+<section class="panel">
+  {% if can_manage_schedules %}
+  <h3>Tambah Jadwal Praktik</h3>
+  {% if not doctors %}<p class="context-note">Belum ada dokter pada data tenaga kesehatan.</p>
+  {% elif not clinics %}<p class="context-note">Belum ada data poli.</p>
+  {% else %}
+  <form method="post" class="user-form-grid">
+    {% if remote_mode %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
+    <label>Dokter
+      <select name="id_nakes" required>
+        {% for doctor in doctors %}
+        <option value="{{ doctor.id_nakes }}">{{ doctor.nama }} — {{ doctor.profesi }} — {{ doctor.kode_dokter or 'Belum ada kode' }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Jenis dokter
+      <select name="jenis_dokter" required>
+        {% for jenis in doctor_types %}<option value="{{ jenis }}">{{ jenis }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Poli
+      <select name="kode_poli" required>
+        {% for clinic in clinics %}<option value="{{ clinic.kode_poli }}">{{ clinic.nama_poli }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Hari praktik
+      <select name="hari" required>{% for day in practice_days %}<option value="{{ day }}">{{ day }}</option>{% endfor %}</select>
+    </label>
+    <label>Jam mulai<input type="time" name="jam_mulai" required></label>
+    <label>Jam selesai<input type="time" name="jam_selesai" required></label>
+    <label>Durasi/pasien (menit)<input type="number" name="durasi_pelayanan" min="1" value="15" required></label>
+    <label>Kuota maksimal pasien<input type="number" name="kuota_pasien" min="1" value="40" required></label>
+    <label>Ruang praktik<input type="text" name="ruang_praktik" placeholder="Contoh: Ruang 1"></label>
+    <label>Status
+      <select name="status"><option value="Aktif">Aktif</option><option value="Nonaktif">Nonaktif</option></select>
+    </label>
+    <label class="full-span">Keterangan <textarea name="keterangan" rows="2"></textarea></label>
+    <div class="actions"><button type="submit">Simpan Jadwal</button></div>
+  </form>
+  {% endif %}
+  {% else %}
+  <h3>Jadwal Praktik</h3>
+  <p class="context-note">Halaman ini hanya untuk melihat jadwal. Hubungi Admin jika jadwal perlu ditambah atau diperbarui.</p>
+  {% endif %}
+</section>
+
+<section class="panel table-panel">
+  <h3>Jadwal Praktik Terdaftar</h3>
+  <form method="get" class="user-form-grid" aria-label="Filter jadwal">
+    <label>Cari dokter<input type="search" name="q" value="{{ filters.q }}"></label>
+    <label>Poli
+      <select name="poli"><option value="">Semua poli</option>{% for clinic in clinics %}<option value="{{ clinic.kode_poli }}" {% if filters.poli == clinic.kode_poli %}selected{% endif %}>{{ clinic.nama_poli }}</option>{% endfor %}</select>
+    </label>
+    <label>Jenis dokter
+      <select name="jenis"><option value="">Semua jenis</option>{% for jenis in doctor_types %}<option value="{{ jenis }}" {% if filters.jenis == jenis %}selected{% endif %}>{{ jenis }}</option>{% endfor %}</select>
+    </label>
+    <label>Hari
+      <select name="hari"><option value="">Semua hari</option>{% for day in practice_days %}<option value="{{ day }}" {% if filters.hari == day %}selected{% endif %}>{{ day }}</option>{% endfor %}</select>
+    </label>
+    <label>Status
+      <select name="status"><option value="">Semua status</option><option value="Aktif" {% if filters.status == 'Aktif' %}selected{% endif %}>Aktif</option><option value="Nonaktif" {% if filters.status == 'Nonaktif' %}selected{% endif %}>Nonaktif</option></select>
+    </label>
+    <div class="actions"><button type="submit" class="secondary">Terapkan Filter</button></div>
+  </form>
+
+  <div class="table-wrap" role="region" aria-label="Jadwal praktik dokter" tabindex="0">
+    <table>
+      <thead><tr><th>No.</th><th>Nama dokter</th><th>Jenis dokter</th><th>Poli</th><th>Hari</th><th>Jam praktik</th><th>Durasi</th><th>Kuota</th><th>Ruang</th><th>Status</th>{% if can_manage_schedules %}<th>Aksi</th>{% endif %}</tr></thead>
+      <tbody>
+      {% for schedule in schedules %}
+      <tr>
+        <td>{{ loop.index }}</td>
+        <td>{{ schedule.nama_dokter }}<br><small>{{ schedule.profesi }}</small></td>
+        <td>{{ schedule.jenis_dokter or 'Dokter Umum' }}</td>
+        <td>{{ schedule.nama_poli }}</td>
+        <td>{{ schedule.hari }}</td>
+        <td>{{ schedule.jam_mulai }}–{{ schedule.jam_selesai }}</td>
+        <td>{{ schedule.durasi_pelayanan or 15 }} menit</td>
+        <td>{{ schedule.kuota_pasien or 40 }}</td>
+        <td>{{ schedule.ruang_praktik or '—' }}</td>
+        <td><span class="status-badge {{ 'active' if schedule.status == 'Aktif' else 'inactive' }}">{{ schedule.status or 'Aktif' }}</span></td>
+        {% if can_manage_schedules %}
+        <td>
+          <details>
+            <summary class="secondary">Kelola</summary>
+            <div class="schedule-actions">
+              <form method="post" action="{{ url_for('admin_edit_schedule', schedule_id=schedule.id_jadwal) }}">
+                {% if remote_mode %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
+                <label>Dokter
+                  <select name="id_nakes" required>
+                    {% for doctor in doctors %}<option value="{{ doctor.id_nakes }}" {% if doctor.id_nakes == schedule.id_nakes %}selected{% endif %}>{{ doctor.nama }}</option>{% endfor %}
+                  </select>
+                </label>
+                <label>Poli
+                  <select name="kode_poli" required>
+                    {% for clinic in clinics %}<option value="{{ clinic.kode_poli }}" {% if clinic.kode_poli == schedule.kode_poli %}selected{% endif %}>{{ clinic.nama_poli }}</option>{% endfor %}
+                  </select>
+                </label>
+                <label>Hari
+                  <select name="hari" required>{% for day in practice_days %}<option value="{{ day }}" {% if day == schedule.hari %}selected{% endif %}>{{ day }}</option>{% endfor %}</select>
+                </label>
+                <label>Jam mulai <input type="time" name="jam_mulai" value="{{ schedule.jam_mulai }}" required></label>
+                <label>Jam selesai <input type="time" name="jam_selesai" value="{{ schedule.jam_selesai }}" required></label>
+                <label>Jenis <select name="jenis_dokter">{% for jenis in doctor_types %}<option value="{{ jenis }}" {% if (schedule.jenis_dokter or 'Dokter Umum') == jenis %}selected{% endif %}>{{ jenis }}</option>{% endfor %}</select></label>
+                <label>Durasi <input type="number" name="durasi_pelayanan" min="1" value="{{ schedule.durasi_pelayanan or 15 }}" required></label>
+                <label>Kuota <input type="number" name="kuota_pasien" min="1" value="{{ schedule.kuota_pasien or 40 }}" required></label>
+                <label>Ruang <input type="text" name="ruang_praktik" value="{{ schedule.ruang_praktik or '' }}"></label>
+                <label>Status <select name="status"><option value="Aktif" {% if schedule.status == 'Aktif' %}selected{% endif %}>Aktif</option><option value="Nonaktif" {% if schedule.status == 'Nonaktif' %}selected{% endif %}>Nonaktif</option></select></label>
+                <button type="submit">Simpan edit</button>
+              </form>
+              <form method="post" action="{{ url_for('admin_toggle_schedule', schedule_id=schedule.id_jadwal) }}">
+                {% if remote_mode %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
+                <button type="submit" class="secondary">{{ 'Nonaktifkan' if schedule.status == 'Aktif' else 'Aktifkan' }}</button>
+              </form>
+              <form method="post" action="{{ url_for('admin_duplicate_schedule', schedule_id=schedule.id_jadwal) }}">
+                {% if remote_mode %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
+                <label>Duplikasi ke <select name="hari">{% for day in practice_days %}<option value="{{ day }}">{{ day }}</option>{% endfor %}</select></label>
+                <button type="submit" class="secondary">Duplikasi</button>
+              </form>
+              <form method="post" action="{{ url_for('admin_schedule_leave', schedule_id=schedule.id_jadwal) }}">
+                {% if remote_mode %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
+                <label>Tanggal libur/ubah <input type="date" name="tanggal" required></label>
+                <label>Jenis <select name="jenis"><option value="Libur">Libur</option><option value="Perubahan Sementara">Perubahan sementara</option></select></label>
+                <label>Keterangan <input type="text" name="keterangan"></label>
+                <button type="submit" class="secondary">Simpan perubahan</button>
+              </form>
+              <form method="post" action="{{ url_for('admin_delete_schedule', schedule_id=schedule.id_jadwal) }}" onsubmit="return confirm('Hapus jadwal ini?');">
+                {% if remote_mode %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
+                <button type="submit" class="danger-button">Hapus</button>
+              </form>
+            </div>
+          </details>
+        </td>
+        {% endif %}
+      </tr>
+      {% else %}
+      <tr><td colspan="{{ 11 if can_manage_schedules else 10 }}">Belum ada jadwal praktik.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="panel">
+  <h3>Kalender Mingguan</h3>
+  <div class="schedule-calendar" aria-label="Kalender jadwal praktik mingguan">
+    {% for day in practice_days %}
+    <article class="calendar-day">
+      <h4>{{ day }}</h4>
+      {% set day_schedules = schedules|selectattr('hari', 'equalto', day)|list %}
+      {% for schedule in day_schedules %}
+      <div class="calendar-schedule {{ 'inactive' if schedule.status == 'Nonaktif' else '' }}">
+        <strong>{{ schedule.nama_dokter }}</strong>
+        <span>{{ schedule.nama_poli }}</span>
+        <small>{{ schedule.jam_mulai }}–{{ schedule.jam_selesai }}</small>
+      </div>
+      {% else %}
+      <p class="context-note">Tidak ada jadwal</p>
+      {% endfor %}
+    </article>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

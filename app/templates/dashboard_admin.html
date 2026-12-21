@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% from "_stat_icons.html" import stat_icon %}
+{% block content %}
+<header class="page-heading">
+  <div>
+    <p class="eyebrow">RUANG KERJA ADMINISTRATOR</p>
+    <h2>Dashboard Admin</h2>
+    <p>Ringkasan pengelolaan akun dan jadwal praktik SiRaJa-RME.</p>
+  </div>
+  <div class="page-actions">
+    <a class="button-link" href="{{ url_for('admin_users') }}">Manajemen Pengguna</a>
+    <a class="button-link button-link-secondary" href="{{ url_for('laporan') }}">Lihat Laporan</a>
+  </div>
+</header>
+
+<section class="summary-grid" aria-label="Ringkasan sistem">
+  <article class="summary-card">{{ stat_icon('patients') }}<span>Akun pengguna</span><strong>{{ stats.users.total }}</strong></article>
+  <article class="summary-card">{{ stat_icon('active-user') }}<span>Akun aktif</span><strong>{{ stats.users.active }}</strong></article>
+  <article class="summary-card">{{ stat_icon('schedule') }}<span>Jadwal praktik</span><strong>{{ stats.schedules }}</strong></article>
+</section>
+
+<section class="panel">
+  <h3>Akses cepat</h3>
+  <p class="context-note">Admin mengelola akun, role, dan jadwal praktik. Modul pelayanan tersedia untuk role operasional masing-masing.</p>
+  <div class="page-actions">
+    <a class="button-link" href="{{ url_for('admin_users') }}">Kelola Akun</a>
+    <a class="button-link button-link-secondary" href="{{ url_for('admin_schedules') }}">Kelola Jadwal Dokter</a>
+    <a class="button-link button-link-secondary" href="{{ url_for('audit') }}">Audit Trail</a>
+  </div>
+</section>
+{% endblock %}

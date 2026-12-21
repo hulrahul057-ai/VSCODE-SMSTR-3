@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% from "_stat_icons.html" import stat_icon %}
+{% block content %}
+<header class="page-heading print-hidden">
+  <div><p class="eyebrow">{{ clinic.nama }}</p><h2>Laporan Keuangan</h2></div>
+  <button type="button" onclick="window.print()">Cetak laporan</button>
+</header>
+<section class="panel print-hidden">
+  <form method="get" class="grid" aria-label="Filter periode laporan keuangan">
+    <label>Dari tanggal <input type="date" name="mulai" value="{{ mulai }}" required></label>
+    <label>Sampai tanggal <input type="date" name="sampai" value="{{ sampai }}" required></label>
+    <div class="actions"><button type="submit">Terapkan periode</button></div>
+  </form>
+</section>
+<section class="summary-grid" aria-label="Ringkasan keuangan">
+  <article class="summary-card">{{ stat_icon('transaction') }}<span>Total transaksi</span><strong>{{ summary.total_transaksi or 0 }}</strong></article>
+  <article class="summary-card">{{ stat_icon('amount') }}<span>Total tagihan</span><strong data-rupiah="{{ summary.total_tagihan|round|int }}">Rp{{ "%.0f"|format(summary.total_tagihan|float) }}</strong></article>
+  <article class="summary-card">{{ stat_icon('paid') }}<span>Pembayaran diterima pada periode</span><strong data-rupiah="{{ payments.pembayaran_diterima|round|int }}">Rp{{ "%.0f"|format(payments.pembayaran_diterima|float) }}</strong></article>
+  <article class="summary-card">{{ stat_icon('debt') }}<span>Tunggakan</span><strong data-rupiah="{{ summary.tunggakan|round|int }}">Rp{{ "%.0f"|format(summary.tunggakan|float) }}</strong></article>
+</section>
+<section class="panel table-panel">
+  <h3>Rincian tagihan per kunjungan · {{ mulai }} sampai {{ sampai }}</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>No. kunjungan</th><th>Tanggal</th><th>No. RM / Pasien</th><th>Total</th><th>Diterima</th><th>Status</th></tr></thead>
+      <tbody>
+      {% for row in rows %}
+      <tr>
+        <td>{{ row.kunjungan_id }}</td><td>{{ row.tanggal }}</td>
+        <td>{{ row.no_rm }} · {{ row.nama }}</td>
+        <td data-rupiah="{{ row.total_tagihan|round|int }}">Rp{{ "%.0f"|format(row.total_tagihan|float) }}</td>
+        <td data-rupiah="{{ row.total_bayar|round|int }}">Rp{{ "%.0f"|format(row.total_bayar|float) }}</td>
+        <td>{{ 'Lunas' if row.status == 'lunas' else 'Belum lunas' }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="6">Tidak ada transaksi dalam periode ini.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

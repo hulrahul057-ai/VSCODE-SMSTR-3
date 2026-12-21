@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% from "_stat_icons.html" import stat_icon %}
+{% block content %}
+<header class="page-heading">
+  <div>
+    <p class="eyebrow">RUANG KERJA PERAWAT</p>
+    <h2>Dashboard Perawat</h2>
+    <p>Ringkasan kunjungan dan pemeriksaan klinis hari ini.</p>
+  </div>
+  <a class="button-link" href="{{ url_for('pemeriksaan') }}">Buka Pemeriksaan</a>
+</header>
+
+<section class="summary-grid" aria-label="Ringkasan pekerjaan perawat">
+  <article class="summary-card">{{ stat_icon('visits') }}<span>Kunjungan hari ini</span><strong>{{ summary.total }}</strong></article>
+  <article class="summary-card">{{ stat_icon('waiting') }}<span>Menunggu pemeriksaan</span><strong>{{ summary.pending }}</strong></article>
+  <article class="summary-card">{{ stat_icon('exam') }}<span>Total pemeriksaan tercatat</span><strong>{{ completed }}</strong></article>
+</section>
+
+<section class="panel">
+  <h3>Tindak Lanjut</h3>
+  <p class="context-note">Jadwal hari ini dan mendatang tampil di bawah. Perawat hanya dapat memanggil dan memulai triase pada tanggal kunjungan.</p>
+  <a class="button-link button-link-secondary" href="{{ url_for('pemeriksaan') }}">Lihat antrean pemeriksaan</a>
+</section>
+
+<section class="panel table-panel">
+  <h3>Antrean dan jadwal pemeriksaan awal</h3>
+  <div class="table-wrap" role="region" aria-label="Antrean pemeriksaan awal" tabindex="0">
+    <table>
+      <thead><tr><th>Tanggal</th><th>Pasien</th><th>No. RM</th><th>Antrean</th><th>Status</th><th>Panggil</th><th>Aksi</th></tr></thead>
+      <tbody>
+      {% for visit in queue %}
+        <tr>
+          <td>{{ visit.tanggal }}</td>
+          <td>{{ visit.nama }}</td>
+          <td>{{ visit.no_rm }}</td>
+          <td>{% if visit.nomor_antrean %}{{ visit.kode_poli }}-{{ "%03d"|format(visit.nomor_antrean) }}{% else %}—{% endif %}</td>
+          <td>{{ visit.status|visit_status }}</td>
+          <td>
+            {% if visit.is_today and visit.nomor_antrean %}
+            <button type="button" class="secondary"
+                    data-queue-call
+                    data-visit-id="{{ visit.id }}"
+                    data-queue-number="{{ visit.kode_poli }}-{{ '%03d'|format(visit.nomor_antrean) }}"
+                    data-poli-name="{{ visit.nama_poli or visit.kode_poli }}"
+                    data-patient-name="{{ visit.nama }}">Panggil</button>
+            {% else %}—{% endif %}
+          </td>
+          <td>
+            {% if not visit.is_today %}
+            <span class="context-note">Jadwal mendatang</span>
+            {% elif visit.status == 'initial_exam' %}
+            <a class="button-link button-link-secondary" href="{{ url_for('pemeriksaan', kunjungan_id=visit.id) }}">Mulai Periksa</a>
+            {% else %}
+            <form method="post" action="{{ url_for('ubah_status_kunjungan', kunjungan_id=visit.id) }}">
+              {% if remote_mode %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
+              <input type="hidden" name="action" value="start_initial_exam">
+              <button type="submit">Mulai Periksa</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="7">Tidak ada kunjungan yang menunggu triase.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

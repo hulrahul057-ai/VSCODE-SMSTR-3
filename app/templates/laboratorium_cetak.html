@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="page-heading print-hidden">
+  <div><h2>Hasil Pemeriksaan Laboratorium</h2></div>
+  <button type="button" onclick="window.print()">Cetak hasil</button>
+</header>
+<article class="panel lab-report">
+  <header class="lab-report-letterhead">
+    <h1>{{ clinic.nama }}</h1>
+    {% if clinic.alamat %}<p>{{ clinic.alamat }}</p>{% endif %}
+    {% if clinic.telepon %}<p>Telepon: {{ clinic.telepon }}</p>{% endif %}
+    {% if clinic.email %}<p>Email: {{ clinic.email }}</p>{% endif %}
+    {% if clinic.izin %}<p>Izin: {{ clinic.izin }}</p>{% endif %}
+    <p>Laporan Pemeriksaan Laboratorium</p>
+    <hr>
+  </header>
+  <h2>Hasil Pemeriksaan Laboratorium</h2>
+  <dl class="lab-patient-details">
+    <div><dt>Nama pasien</dt><dd>{{ visit.nama }}</dd></div>
+    <div><dt>No. Rekam Medis</dt><dd>{{ visit.no_rm }}</dd></div>
+    <div><dt>Tanggal lahir</dt><dd>{{ visit.tanggal_lahir }}</dd></div>
+    <div><dt>Jenis kelamin</dt><dd>{{ visit.jenis_kelamin }}</dd></div>
+    <div><dt>Kunjungan</dt><dd>{{ visit.id }} · {{ visit.tanggal }}</dd></div>
+    <div><dt>Poli</dt><dd>{{ visit.nama_poli or '—' }}</dd></div>
+    <div><dt>Dokter peminta</dt><dd>{{ visit.doctor_name or '—' }}</dd></div>
+  </dl>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Pemeriksaan</th><th>LOINC</th><th>Kategori</th><th>Spesimen / Metode</th><th>Hasil</th><th>Satuan</th><th>Nilai rujukan</th><th>Status / Petugas</th></tr></thead>
+      <tbody>
+      {% for row in rows %}
+        <tr>
+          <td>{{ row.nama_pemeriksaan }}</td>
+          <td><a href="{{ row.loinc_source }}" rel="noopener">{{ row.loinc_code }}</a></td>
+          <td>{{ row.kategori or '—' }}</td>
+          <td>{{ row.spesimen }} · {{ row.metode }}</td>
+          <td>{% if row.result_numeric is not none %}{{ row.result_numeric }}{% else %}{{ row.result_text or '—' }}{% endif %}</td>
+          <td>{{ row.unit or '—' }}</td>
+          <td>{{ row.reference_range or '—' }}</td>
+          <td>{% if row.status == 'selesai' %}Selesai · {{ row.performed_by }} · {{ row.performed_at }}{% elif row.status == 'diproses' %}Diproses{% else %}Menunggu{% endif %}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="8">Belum ada hasil laboratorium untuk kunjungan ini.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="context-note">Pemetaan FHIR R4 disimpan lokal. Pengiriman SATUSEHAT belum aktif sampai konfigurasi dan koneksi resmi diuji.</p>
+</article>
+{% endblock %}

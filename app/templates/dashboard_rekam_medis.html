@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% from "_stat_icons.html" import stat_icon %}
+{% block content %}
+<header class="page-heading">
+  <div>
+    <p class="eyebrow">RUANG KERJA</p>
+    <h2>Dashboard Rekam Medis</h2>
+    <p>Ringkasan berkas klinis dan akses baca data rekam medis.</p>
+  </div>
+  <a class="button-link" href="{{ url_for('pasien') }}">Buka Data Rekam Medis</a>
+</header>
+
+<section class="summary-grid" aria-label="Ringkasan rekam medis">
+  <article class="summary-card">{{ stat_icon('patients') }}<span>Pasien terdaftar</span><strong>{{ stats.patients }}</strong></article>
+  <article class="summary-card">{{ stat_icon('visits') }}<span>Kunjungan tercatat</span><strong>{{ stats.visits }}</strong></article>
+  <article class="summary-card">{{ stat_icon('exam') }}<span>Pemeriksaan</span><strong>{{ stats.examinations }}</strong></article>
+  <article class="summary-card">{{ stat_icon('diagnosis') }}<span>Diagnosis</span><strong>{{ stats.diagnoses }}</strong></article>
+</section>
+
+<section class="panel">
+  <h3>Akses Rekam Medis</h3>
+  <p class="context-note">Role Rekam Medis memiliki akses baca ke data pasien dan riwayat klinis. Perubahan data, pendaftaran, dan tindakan klinis tetap dibatasi sesuai kewenangan role masing-masing.</p>
+  <a class="button-link button-link-secondary" href="{{ url_for('pasien') }}">Cari pasien dan buka riwayat</a>
+</section>
+{% endblock %}

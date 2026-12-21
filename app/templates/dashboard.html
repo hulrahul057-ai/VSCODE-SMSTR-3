@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% from "_stat_icons.html" import stat_icon %}
+{% block content %}
+<header class="page-heading">
+  <div>
+    <h2>{% if session.get('user_role') == 'doctor' %}Selamat bertugas, {{ session.get('doctor_name') }}{% elif session.get('user_role') == 'clinic_staff' %}Selamat datang, Petugas Pendaftaran{% else %}Selamat datang di SiRaJa-RME{% endif %}</h2>
+    <p>Ringkasan kunjungan dan diagnosis aktif.</p>
+  </div>
+  <div class="page-actions">
+    {% if session.get('user_role') == 'doctor' %}
+    <a class="button-link" href="{{ url_for('pemeriksaan') }}">Mulai Pemeriksaan</a>
+    <a class="button-link button-link-secondary" href="{{ url_for('resep') }}">Buat Resep</a>
+    {% else %}
+    <a class="button-link button-link-secondary" href="{{ url_for('pasien') }}">Tambah Pasien</a>
+    <a class="button-link" href="{{ url_for('kunjungan') }}">Pendaftaran Baru</a>
+    {% endif %}
+  </div>
+</header>
+<section class="summary-grid" aria-label="Ringkasan sistem">
+  <article class="summary-card">{{ stat_icon('patients') }}<span>Total pasien</span><strong>{{ total.pasien }}</strong><small>Data pasien terdaftar</small></article>
+  <article class="summary-card">{{ stat_icon('visits') }}<span>Total kunjungan</span><strong>{{ total.kunjungan }}</strong><small>Seluruh kunjungan tercatat</small></article>
+  <article class="summary-card">{{ stat_icon('exam') }}<span>Pemeriksaan</span><strong>{{ total.pemeriksaan }}</strong><small>Catatan pemeriksaan</small></article>
+  <article class="summary-card">{{ stat_icon('diagnosis') }}<span>Diagnosis</span><strong>{{ total.diagnosis }}</strong><small>Diagnosis tercatat</small></article>
+</section>
+<div class="dashboard-grid">
+  <section class="panel">
+    <h3>Kunjungan per poli</h3>
+    <p class="context-note">Ringkasan kunjungan berdasarkan poli.</p>
+    {% set max_kunjungan = (kunjungan_per_poli|map(attribute='jumlah')|max) if kunjungan_per_poli else 1 %}
+    <div class="chart-list" role="list" aria-label="Grafik jumlah kunjungan per poli">
+      {% for row in kunjungan_per_poli %}
+      <div class="chart-row" role="listitem">
+        <span>{{ row.kode_poli }}</span>
+        <div class="chart-track" aria-hidden="true"><span style="width: {{ (row.jumlah * 100 / max_kunjungan)|round|int }}%"></span></div>
+        <strong>{{ row.jumlah }}</strong>
+      </div>
+      {% else %}
+      <p class="empty-state">Belum ada kunjungan tercatat.</p>
+      {% endfor %}
+    </div>
+  </section>
+  <section class="panel">
+    <div class="section-title-row">
+      <h3>Kunjungan terbaru</h3>
+      <span class="context-note">Terakhir dicatat</span>
+    </div>
+    <div class="activity-list">
+      {% for row in kunjungan_terbaru %}
+      <article class="activity-item">
+        <span class="activity-dot" aria-hidden="true"></span>
+        <div>
+          <strong>{{ row.nama }}</strong>
+          <p>{{ row.no_rm }} · Poli {{ row.kode_poli }}</p>
+          <small>{{ row.tanggal }}{% if row.nomor_antrean %} · Antrean {{ row.kode_poli }}-{{ "%03d"|format(row.nomor_antrean) }}{% endif %}</small>
+        </div>
+        <span class="status-pill">
+          {{ row.status|visit_status }}
+        </span>
+      </article>
+      {% else %}
+      <p class="empty-state">Belum ada kunjungan tercatat.</p>
+      {% endfor %}
+    </div>
+  </section>
+</div>
+<section class="panel table-panel">
+    <h3>10 Diagnosis Teratas</h3>
+    <p class="context-note">Diagnosis yang paling sering dicatat.</p>
+    <div class="table-wrap" role="region" aria-label="Diagnosis teratas" tabindex="0">
+      <table aria-label="10 diagnosis teratas">
+        <thead><tr><th scope="col">Kode ICD-10</th><th scope="col">Nama diagnosis</th><th scope="col">Jumlah</th></tr></thead>
+        <tbody>
+        {% for row in diagnosis_teratas %}
+          <tr><td>{{ row.kode_icd }}</td><td>{{ row.nama_diagnosis }}</td><td>{{ row.jumlah }}</td></tr>
+        {% else %}<tr><td colspan="3">Belum ada diagnosis tercatat.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+</section>
+{% endblock %}

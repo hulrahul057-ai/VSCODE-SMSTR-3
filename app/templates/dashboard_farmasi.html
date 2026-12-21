@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% from "_stat_icons.html" import stat_icon %}
+{% block content %}
+<header class="page-heading">
+  <div>
+    <p class="eyebrow">RUANG KERJA FARMASI</p>
+    <h2>Dashboard Farmasi</h2>
+    <p>Ringkasan resep dan penyerahan obat.</p>
+  </div>
+  <a class="button-link" href="{{ url_for('resep') }}">Buka Daftar Resep</a>
+</header>
+
+<section class="summary-grid" aria-label="Ringkasan pekerjaan farmasi">
+  <article class="summary-card">{{ stat_icon('prescription') }}<span>Total resep</span><strong>{{ summary.total }}</strong></article>
+  <article class="summary-card">{{ stat_icon('waiting') }}<span>Menunggu penyerahan</span><strong>{{ summary.pending }}</strong></article>
+  <article class="summary-card">{{ stat_icon('processing') }}<span>Sedang disiapkan</span><strong>{{ summary.processing }}</strong></article>
+  <article class="summary-card">{{ stat_icon('dispensed') }}<span>Sudah diserahkan</span><strong>{{ summary.dispensed }}</strong></article>
+</section>
+
+<section class="panel">
+  <h3>Penyerahan Obat</h3>
+  <p class="context-note">Proses resep bertahap: mulai menyiapkan, lalu konfirmasi penyerahan. Perubahan status diproses dengan fungsi database yang tervalidasi.</p>
+  <a class="button-link button-link-secondary" href="{{ url_for('resep') }}">Lihat resep yang perlu diproses</a>
+</section>
+{% endblock %}

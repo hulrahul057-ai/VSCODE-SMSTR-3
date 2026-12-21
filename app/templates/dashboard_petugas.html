@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% from "_stat_icons.html" import stat_icon %}
+{% block content %}
+<header class="page-heading">
+  <div>
+    <h2>Dashboard Pendaftaran</h2>
+    <p>Pantau antrean dan kunjungan klinik hari ini · {{ today }}</p>
+  </div>
+  <div class="page-actions">
+    <a class="button-link button-link-secondary" href="{{ url_for('pasien') }}">Tambah Pasien</a>
+    <a class="button-link" href="{{ url_for('kunjungan') }}">Pendaftaran Baru</a>
+  </div>
+</header>
+
+<section class="summary-grid" aria-label="Ringkasan pendaftaran hari ini">
+  <article class="summary-card">
+    {{ stat_icon('patients') }}
+    <span>Total pasien</span>
+    <strong>{{ total_pasien }}</strong>
+    <small>Pasien terdaftar</small>
+  </article>
+  <article class="summary-card">
+    {{ stat_icon('visits') }}
+    <span>Kunjungan hari ini</span>
+    <strong>{{ summary.total }}</strong>
+    <small>Semua poli</small>
+  </article>
+  <article class="summary-card">
+    {{ stat_icon('waiting') }}
+    <span>Menunggu</span>
+    <strong>{{ summary.pending }}</strong>
+    <small>Perlu ditangani</small>
+  </article>
+  <article class="summary-card">
+    {{ stat_icon('finished') }}
+    <span>Selesai</span>
+    <strong>{{ summary.finished }}</strong>
+    <small>Pelayanan hari ini</small>
+  </article>
+</section>
+
+<section class="panel table-panel">
+  <h3>Dokter sedang praktik hari ini</h3>
+  <div class="table-wrap" role="region" aria-label="Dokter tersedia hari ini" tabindex="0">
+    <table>
+      <thead><tr><th>Dokter</th><th>Poli</th><th>Jam praktik</th><th>Kuota</th></tr></thead>
+      <tbody>
+      {% for schedule in available_schedules %}
+        <tr><td>{{ schedule.nama }}{% if schedule.kode_dokter %}<br><small>{{ schedule.kode_dokter }}</small>{% endif %}</td><td>{{ schedule.nama_poli }}</td><td>{{ schedule.jam_mulai }}–{{ schedule.jam_selesai }}</td><td>{{ schedule.kuota_pasien }}</td></tr>
+      {% else %}
+        <tr><td colspan="4">Tidak ada dokter aktif pada jadwal hari ini.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<div class="dashboard-grid">
+  <section class="panel">
+    <h3>Kunjungan per poli</h3>
+    <p class="context-note">Jumlah pendaftaran hari ini.</p>
+    {% set max_kunjungan = (clinic_counts|map(attribute='jumlah')|max) if clinic_counts else 1 %}
+    <div class="chart-list" role="list" aria-label="Jumlah kunjungan hari ini per poli">
+      {% for row in clinic_counts %}
+        <div class="chart-row" role="listitem">
+          <span>{{ row.nama_poli }}</span>
+          <div class="chart-track" aria-hidden="true"><span style="width: {{ (row.jumlah * 100 / max_kunjungan)|round|int }}%"></span></div>
+          <strong>{{ row.jumlah }}</strong>
+        </div>
+      {% else %}
+        <p class="empty-state">Belum ada pendaftaran hari ini.</p>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="panel">
+    <h3>Antrean hari ini</h3>
+    <p class="context-note">Kunjungan yang perlu dipantau petugas.</p>
+    <div class="table-wrap" role="region" aria-label="Antrean pendaftaran hari ini" tabindex="0">
+      <table>
+        <thead>
+          <tr><th scope="col">Pasien</th><th scope="col">No. RM</th><th scope="col">No. Antrean</th><th scope="col">Poli</th><th scope="col">Dokter</th><th scope="col">Status</th></tr>
+        </thead>
+        <tbody>
+        {% for visit in queue %}
+          <tr>
+            <td>{{ visit.nama }}</td>
+            <td>{{ visit.no_rm }}</td>
+            <td>{% if visit.nomor_antrean %}{{ visit.kode_poli }}-{{ "%03d"|format(visit.nomor_antrean) }}{% else %}—{% endif %}</td>
+            <td>{{ visit.nama_poli }}</td>
+            <td>{{ visit.doctor_name or 'Belum ditentukan' }}</td>
+            <td>
+              {{ visit.status|visit_status }}
+            </td>
+          </tr>
+        {% else %}
+          <tr><td colspan="6">Belum ada kunjungan hari ini.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+{% endblock %}

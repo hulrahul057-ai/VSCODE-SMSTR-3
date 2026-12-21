@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% from "_stat_icons.html" import stat_icon %}
+{% block content %}
+<header class="page-heading">
+  <div>
+    <h2>Laporan Klinik Rawat Jalan</h2>
+    <p>Rekapitulasi kunjungan berdasarkan periode, penjamin, poli, dan diagnosis.</p>
+  </div>
+  <div class="actions">
+    <a class="button-link" href="{{ url_for('laporan', mulai=mulai, sampai=sampai, format='csv') }}">CSV</a>
+    <a class="button-link" href="{{ url_for('laporan', mulai=mulai, sampai=sampai, format='jpg') }}">JPG</a>
+    <a class="button-link" href="{{ url_for('laporan', mulai=mulai, sampai=sampai, format='doc') }}">Word</a>
+    <a class="button-link" href="{{ url_for('laporan', mulai=mulai, sampai=sampai, format='pdf') }}">PDF</a>
+  </div>
+</header>
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+{% if clinic is defined %}
+<header class="receipt-letterhead report-letterhead">
+  <h1>{{ clinic.nama }}</h1>
+  {% if clinic.alamat %}<p>{{ clinic.alamat }}</p>{% endif %}
+  {% if clinic.telepon %}<p>Telepon: {{ clinic.telepon }}</p>{% endif %}
+  {% if clinic.email %}<p>Email: {{ clinic.email }}</p>{% endif %}
+  {% if clinic.izin %}<p>Izin: {{ clinic.izin }}</p>{% endif %}
+  <hr>
+</header>
+{% endif %}
+<section class="panel report-filter">
+  <form method="get" class="report-date-form">
+    <label>Mulai tanggal <input type="date" name="mulai" value="{{ mulai }}" required></label>
+    <label>Sampai tanggal <input type="date" name="sampai" value="{{ sampai }}" required></label>
+    <button type="submit">Tampilkan laporan</button>
+  </form>
+</section>
+<section class="summary-grid report-summary" aria-label="Ringkasan laporan">
+  <article class="summary-card">
+    {{ stat_icon('visits') }}
+    <span>Total kunjungan periode</span>
+    <strong>{{ total }}</strong>
+    <small>{{ mulai }} — {{ sampai }}</small>
+  </article>
+  <article class="summary-card">
+    {{ stat_icon('medical-record') }}
+    <span>Kunjungan BPJS</span>
+    <strong>{{ pembayaran.BPJS }}</strong>
+    <small>Pasien dengan penjamin BPJS</small>
+  </article>
+  <article class="summary-card">
+    {{ stat_icon('transaction') }}
+    <span>Kunjungan umum</span>
+    <strong>{{ pembayaran.UMUM }}</strong>
+    <small>Pasien dengan pembayaran umum</small>
+  </article>
+</section>
+<div class="report-grid">
+  <section class="panel">
+    <h3>Kunjungan berdasarkan tanggal</h3>
+    <p class="context-note">Jumlah kunjungan tercatat setiap hari pada periode pilihan.</p>
+    {% set max_harian = (daily_rows|map(attribute='jumlah')|max) if daily_rows else 1 %}
+    <div class="report-bars" role="list" aria-label="Grafik kunjungan per tanggal">
+      {% for row in daily_rows %}
+      <div class="report-bar-row" role="listitem">
+        <span>{{ row.tanggal }}</span>
+        <div class="chart-track" aria-hidden="true"><span style="width: {{ (row.jumlah * 100 / max_harian)|round|int }}%"></span></div>
+        <strong>{{ row.jumlah }}</strong>
+      </div>
+      {% else %}
+      <p class="empty-state">Tidak ada kunjungan pada periode ini.</p>
+      {% endfor %}
+    </div>
+  </section>
+  <section class="panel">
+    <h3>Kunjungan per poli</h3>
+    <p class="context-note">Distribusi kunjungan berdasarkan poli.</p>
+    {% set max_poli = (poli_rows|map(attribute='jumlah')|max) if poli_rows else 1 %}
+    <div class="report-bars" role="list" aria-label="Grafik kunjungan per poli">
+      {% for row in poli_rows %}
+      <div class="report-bar-row" role="listitem">
+        <span>{{ row.nama_poli }}</span>
+        <div class="chart-track" aria-hidden="true"><span style="width: {{ (row.jumlah * 100 / max_poli)|round|int }}%"></span></div>
+        <strong>{{ row.jumlah }}</strong>
+      </div>
+      {% else %}
+      <p class="empty-state">Tidak ada kunjungan pada periode ini.</p>
+      {% endfor %}
+    </div>
+  </section>
+</div>
+<section class="panel table-panel">
+  <h3>5 Diagnosis Terbanyak (ICD-10)</h3>
+  <div class="table-wrap" role="region" aria-label="Diagnosis terbanyak pada periode" tabindex="0">
+    <table>
+      <thead>
+        <tr><th scope="col">Kode ICD-10</th><th scope="col">Nama diagnosis</th><th scope="col">Jumlah</th></tr>
+      </thead>
+      <tbody>
+      {% for row in diagnosis_rows %}
+        <tr><td>{{ row.kode_icd }}</td><td>{{ row.nama_diagnosis }}</td><td>{{ row.jumlah }}</td></tr>
+      {% else %}
+        <tr><td colspan="3">Belum ada diagnosis pada periode ini.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

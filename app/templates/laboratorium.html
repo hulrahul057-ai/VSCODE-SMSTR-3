@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="page-heading">
+  <div>
+    <p class="eyebrow">RUANG KERJA LABORATORIUM</p>
+    <h2>Permintaan dan Hasil Laboratorium</h2>
+    <p>Hasil dicatat terhadap permintaan, pasien, dan kunjungan yang sama.</p>
+  </div>
+</header>
+
+<section class="panel table-panel">
+  <div class="table-wrap" role="region" aria-label="Daftar permintaan laboratorium" tabindex="0">
+    <table>
+      <thead>
+        <tr>
+          <th>Pasien / Kunjungan</th><th>Pemeriksaan</th><th>Kategori</th>
+          <th>Spesimen / Metode</th><th>Status</th><th>Hasil dan tindakan</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for row in rows %}
+        <tr>
+          <td>
+            <strong>{{ row.no_rm }} · {{ row.nama }}</strong><br>
+            <small>Kunjungan {{ row.kunjungan_id }} · {{ row.tanggal }}</small>
+          </td>
+          <td>
+            {{ row.nama_pemeriksaan }}<br>
+            <small>LOINC {{ row.loinc_code }} · diminta {{ row.requested_by }}</small>
+          </td>
+          <td>{{ row.kategori }}</td>
+          <td>{{ row.spesimen }} · {{ row.metode }}</td>
+          <td>
+            {% if row.status == 'menunggu' %}Menunggu
+            {% elif row.status == 'diproses' %}Diproses
+            {% else %}Selesai{% endif %}
+          </td>
+          <td>
+            {% if session.get('user_role') == 'lab_technician' %}
+              {% if row.status == 'menunggu' %}
+              <form method="post" action="{{ url_for('ubah_status_laboratorium', order_id=row.id) }}">
+                {% if remote_mode %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
+                <input type="hidden" name="status" value="diproses">
+                <button type="submit">Mulai proses dan catat spesimen</button>
+              </form>
+              {% elif row.status == 'diproses' %}
+              <form method="post" action="{{ url_for('ubah_status_laboratorium', order_id=row.id) }}" class="grid">
+                {% if remote_mode %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
+                <label>Hasil numerik
+                  <input name="result_numeric" type="number" step="any">
+                </label>
+                <label>Hasil kualitatif
+                  <input name="result_text" maxlength="500">
+                </label>
+                <label>Satuan
+                  <input name="unit" value="{{ row.unit }}">
+                </label>
+                <label>Nilai rujukan
+                  <input name="reference_range" value="{{ row.reference_range }}">
+                </label>
+                <input type="hidden" name="status" value="selesai">
+                <button type="submit">Simpan hasil</button>
+              </form>
+              {% endif %}
+            {% elif row.status == 'selesai' %}
+              <strong>{% if row.result_numeric is not none %}{{ row.result_numeric }} {{ row.unit }}{% else %}{{ row.result_text }}{% endif %}</strong><br>
+              <small>Rujukan {{ row.reference_range }} · {{ row.performed_by }} · {{ row.performed_at }}</small>
+            {% else %}
+              Menunggu hasil petugas laboratorium
+            {% endif %}
+            <br>
+            <a href="{{ url_for('cetak_hasil_laboratorium', kunjungan_id=row.kunjungan_id) }}">Lihat / cetak hasil kunjungan</a>
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="6">Belum ada permintaan laboratorium.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

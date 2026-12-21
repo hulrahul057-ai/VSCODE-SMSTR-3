@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% from "_stat_icons.html" import stat_icon %}
+{% block content %}
+<header class="page-heading">
+  <div>
+    <h2>Portal Pasien</h2>
+    <p>Ringkasan kunjungan dan layanan kesehatan Anda.</p>
+  </div>
+</header>
+
+{% if not pasien %}
+<section class="panel" role="status">
+  <h3>Akun belum terhubung ke rekam medis</h3>
+  <p>Hubungi petugas klinik untuk membantu menghubungkan akun ini. Jangan mengirimkan kata sandi melalui pesan.</p>
+</section>
+{% else %}
+<section class="summary-grid" aria-label="Ringkasan akun pasien">
+  <article class="summary-card">
+    {{ stat_icon('user') }}
+    <span>Nama pasien</span>
+    <strong>{{ pasien.nama }}</strong>
+    <small>Informasi rekam medis Anda</small>
+  </article>
+  <article class="summary-card">
+    {{ stat_icon('medical-record') }}
+    <span>Nomor rekam medis</span>
+    <strong>{{ pasien.no_rm }}</strong>
+    <small>Jangan bagikan kepada orang lain</small>
+  </article>
+  <article class="summary-card">
+    {{ stat_icon('visits') }}
+    <span>Total kunjungan</span>
+    <strong>{{ visits|length }}</strong>
+    <small>Kunjungan yang tercatat</small>
+  </article>
+</section>
+
+<section class="panel table-panel">
+  <h3>Riwayat kunjungan</h3>
+  <p class="context-note">Jadwal dan status pelayanan yang tercatat di klinik.</p>
+  <div class="table-wrap" role="region" aria-label="Riwayat kunjungan" tabindex="0">
+    <table>
+      <thead>
+        <tr><th scope="col">Tanggal</th><th scope="col">No. Antrean</th><th scope="col">Poli</th><th scope="col">Dokter</th><th scope="col">Status</th></tr>
+      </thead>
+      <tbody>
+      {% for visit in visits %}
+        <tr>
+          <td>{{ visit.tanggal }}</td>
+          <td>{% if visit.nomor_antrean %}{{ visit.kode_poli }}-{{ "%03d"|format(visit.nomor_antrean) }}{% else %}—{% endif %}</td>
+          <td>{{ visit.nama_poli }}</td>
+          <td>{{ visit.doctor_name or 'Belum ditentukan' }}</td>
+          <td>
+            {{ visit.status|visit_status }}
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="5">Belum ada kunjungan tercatat.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="panel table-panel">
+  <h3>Diagnosis</h3>
+  <div class="table-wrap" role="region" aria-label="Diagnosis pasien" tabindex="0">
+    <table>
+      <thead>
+        <tr><th scope="col">Tanggal</th><th scope="col">Poli</th><th scope="col">Kode ICD-10</th><th scope="col">Diagnosis</th></tr>
+      </thead>
+      <tbody>
+      {% for diagnosis in diagnoses %}
+        <tr>
+          <td>{{ diagnosis.tanggal }}</td>
+          <td>{{ diagnosis.nama_poli }}</td>
+          <td>{{ diagnosis.kode_icd }}</td>
+          <td>{{ diagnosis.nama_diagnosis }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="4">Belum ada diagnosis tercatat.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="panel table-panel">
+  <h3>Resep</h3>
+  <div class="table-wrap" role="region" aria-label="Resep pasien" tabindex="0">
+    <table>
+      <thead>
+        <tr><th scope="col">Tanggal</th><th scope="col">Obat</th><th scope="col">Jumlah</th><th scope="col">Aturan pakai</th><th scope="col">Status</th></tr>
+      </thead>
+      <tbody>
+      {% for prescription in prescriptions %}
+        <tr>
+          <td>{{ prescription.tanggal }}</td>
+          <td>{{ prescription.nama_obat }} {{ prescription.kekuatan }}</td>
+          <td>{{ prescription.jumlah }}</td>
+          <td>{{ prescription.aturan_pakai }}</td>
+          <td>{{ prescription.status|prescription_status }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="5">Belum ada resep tercatat.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+<p class="context-note">Informasi ini merupakan ringkasan. Untuk salinan resmi atau koreksi data, silakan hubungi klinik.</p>
+{% endif %}
+{% endblock %}

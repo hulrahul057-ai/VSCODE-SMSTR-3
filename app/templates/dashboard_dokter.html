@@ -1,0 +1,182 @@
+{% extends "base.html" %}
+{% from "_stat_icons.html" import stat_icon %}
+{% block content %}
+<header class="page-heading">
+  <div>
+    <h2>Selamat bertugas, {{ doctor_name }}</h2>
+    {% if doctor_code %}<p class="context-note">Kode dokter: <strong>{{ doctor_code }}</strong></p>{% endif %}
+    <p>Ringkasan praktik dan pasien yang ditugaskan kepada Anda.</p>
+  </div>
+  <div class="page-actions">
+    <a class="button-link" href="{{ url_for('pemeriksaan') }}">Mulai Pemeriksaan</a>
+    <a class="button-link button-link-secondary" href="{{ url_for('resep') }}">Lihat Resep</a>
+  </div>
+</header>
+
+<section class="panel table-panel">
+  <h3>Jadwal praktik saya</h3>
+  <div class="table-wrap" role="region" aria-label="Jadwal praktik dokter" tabindex="0">
+    <table>
+      <thead><tr><th>Hari</th><th>Jam</th><th>Poli</th><th>Kuota</th><th>Durasi/pasien</th><th>Status</th></tr></thead>
+      <tbody>
+      {% for schedule in schedules %}
+        <tr><td>{{ schedule.hari }}</td><td>{{ schedule.jam_mulai }}–{{ schedule.jam_selesai }}</td><td>{{ schedule.nama_poli }}</td><td>{{ schedule.kuota_pasien }}</td><td>{{ schedule.durasi_pelayanan }} menit</td><td>{{ schedule.status }}</td></tr>
+      {% else %}
+        <tr><td colspan="6">Belum ada jadwal praktik.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="summary-grid" aria-label="Ringkasan praktik dokter">
+  <article class="summary-card">
+    {{ stat_icon('visits') }}
+    <span>Total kunjungan</span>
+    <strong>{{ summary.total }}</strong>
+    <small>Pasien yang ditugaskan</small>
+  </article>
+  <article class="summary-card">
+    {{ stat_icon('waiting') }}
+    <span>Menunggu pemeriksaan</span>
+    <strong>{{ summary.pending }}</strong>
+    <small>Antrean praktik</small>
+  </article>
+  <article class="summary-card">
+    {{ stat_icon('today') }}
+    <span>Kunjungan hari ini</span>
+    <strong>{{ summary.today }}</strong>
+    <small>{{ today }}</small>
+  </article>
+</section>
+
+<section class="panel table-panel">
+  <h3>Kunjungan terjadwal menunggu triase</h3>
+  <p class="context-note">Kunjungan yang baru didaftarkan terlihat di sini. Diagnosis dan pemeriksaan dokter tersedia setelah Perawat menyimpan triase.</p>
+  <div class="table-wrap" role="region" aria-label="Kunjungan dokter menunggu triase" tabindex="0">
+    <table>
+      <thead>
+        <tr><th scope="col">Tanggal</th><th scope="col">Pasien</th><th scope="col">No. RM</th><th scope="col">No. Antrean</th><th scope="col">Poli</th><th scope="col">Status</th></tr>
+      </thead>
+      <tbody>
+      {% for visit in scheduled_visits %}
+        <tr>
+          <td>{{ visit.tanggal }}</td>
+          <td>{{ visit.nama }}</td>
+          <td>{{ visit.no_rm }}</td>
+          <td>{% if visit.nomor_antrean %}{{ visit.kode_poli }}-{{ "%03d"|format(visit.nomor_antrean) }}{% else %}—{% endif %}</td>
+          <td>{{ visit.nama_poli }}</td>
+          <td>{{ visit.status|visit_status }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="6">Belum ada kunjungan terjadwal yang menunggu triase.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="panel table-panel">
+  <h3>Antrean pasien</h3>
+  <p class="context-note">Kunjungan yang ditugaskan kepada Anda dan siap dimulai atau dilanjutkan.</p>
+  <div class="table-wrap" role="region" aria-label="Antrean pasien dokter" tabindex="0">
+    <table>
+      <thead>
+        <tr><th scope="col">Tanggal</th><th scope="col">Pasien</th><th scope="col">No. RM</th><th scope="col">No. Antrean</th><th scope="col">Poli</th><th scope="col">Status</th><th scope="col">Pemeriksaan</th></tr>
+      </thead>
+      <tbody>
+      {% for visit in queue %}
+        <tr>
+          <td>{{ visit.tanggal }}</td>
+          <td>{{ visit.nama }}</td>
+          <td>{{ visit.no_rm }}</td>
+          <td>{% if visit.nomor_antrean %}{{ visit.kode_poli }}-{{ "%03d"|format(visit.nomor_antrean) }}{% else %}—{% endif %}</td>
+          <td>{{ visit.nama_poli }}</td>
+          <td>{{ visit.status|visit_status }}</td>
+          <td>
+            {% if visit.status in ('in_progress', 'sedang diperiksa') %}
+            <a class="button-link button-link-secondary"
+               href="{{ url_for('pemeriksaan', kunjungan_id=visit.id) }}">Lanjutkan</a>
+            {% else %}
+            <form method="post" action="{{ url_for('ubah_status_kunjungan', kunjungan_id=visit.id) }}">
+              {% if remote_mode %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
+              <input type="hidden" name="action" value="start_exam">
+              <button type="submit">Mulai pemeriksaan</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="7">Belum ada kunjungan siap untuk akun ini. Pastikan dokter ditugaskan pada kunjungan dan Perawat sudah menyimpan triase.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="panel table-panel">
+  <h3>Kunjungan menunggu hasil laboratorium</h3>
+  <p class="context-note">Kunjungan ini sudah Anda minta pemeriksaan laboratoriumnya. Halaman akan diperbarui otomatis saat semua hasil masuk dan status kembali ke antrean dokter.</p>
+  <div class="table-wrap" role="region" aria-label="Kunjungan menunggu laboratorium" tabindex="0">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Tanggal</th>
+          <th scope="col">Pasien</th>
+          <th scope="col">No. RM</th>
+          <th scope="col">Poli</th>
+          <th scope="col">Progres lab</th>
+          <th scope="col">Aksi</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for visit in awaiting_lab %}
+        <tr>
+          <td>{{ visit.tanggal }}</td>
+          <td>{{ visit.nama }}</td>
+          <td>{{ visit.no_rm }}</td>
+          <td>{{ visit.nama_poli }}</td>
+          <td>{{ visit.jumlah_selesai }}/{{ visit.jumlah_order }} selesai</td>
+          <td>
+            <a class="button-link button-link-secondary"
+               href="{{ url_for('cetak_hasil_laboratorium', kunjungan_id=visit.id) }}">
+              Lihat hasil lab
+            </a>
+            <a class="button-link button-link-secondary"
+               href="{{ url_for('riwayat_pasien', pasien_id=visit.pasien_id) }}"
+               style="margin-left:.5rem">
+              Riwayat
+            </a>
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="6">Tidak ada kunjungan yang sedang menunggu hasil laboratorium.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="panel table-panel">
+  <h3>Riwayat pemeriksaan terbaru</h3>
+  <div class="table-wrap" role="region" aria-label="Riwayat pemeriksaan terbaru" tabindex="0">
+    <table>
+      <thead>
+        <tr><th scope="col">Tanggal</th><th scope="col">Pasien</th><th scope="col">Poli</th><th scope="col">Diagnosis</th></tr>
+      </thead>
+      <tbody>
+      {% for visit in recent %}
+        <tr>
+          <td>{{ visit.tanggal }}</td>
+          <td>{{ visit.nama }}</td>
+          <td>{{ visit.nama_poli }}</td>
+          <td>{% if visit.kode_icd %}{{ visit.kode_icd }} · {{ visit.nama_diagnosis }}{% else %}Belum ada diagnosis{% endif %}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="4">Belum ada pemeriksaan selesai.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

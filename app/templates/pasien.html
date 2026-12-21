@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="page-heading">
+  <div>
+    <h2>Data Pasien</h2>
+    <p>Direktori pasien terdaftar dengan nomor rekam medis dan informasi dasar.</p>
+  </div>
+  {% if not remote_mode or session.get('user_role') == 'clinic_staff' %}
+  <button type="button" class="button-link" data-dialog-open="add-patient-dialog">
+    <span aria-hidden="true">+</span> Tambah Pasien
+  </button>
+  {% endif %}
+</header>
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+{% if not remote_mode or session.get('user_role') == 'clinic_staff' %}
+<dialog class="user-dialog patient-dialog" id="add-patient-dialog"
+        aria-labelledby="add-patient-title"
+        data-open-on-load="{{ 'true' if error else 'false' }}">
+  <form method="post" class="user-dialog-form">
+    <div class="user-dialog-heading">
+      <div>
+        <p class="eyebrow">PENDAFTARAN PASIEN</p>
+        <h3 id="add-patient-title">Tambah Pasien Baru</h3>
+      </div>
+      <button type="button" class="dialog-close" data-dialog-close aria-label="Tutup">×</button>
+    </div>
+    <div class="user-form-grid">
+      {% include "_form_pasien.html" %}
+    </div>
+  </form>
+</dialog>
+{% else %}
+<p class="context-note">
+  {% if session.get('user_role') == 'doctor' %}Mode dokter hanya menampilkan pasien dengan kunjungan yang ditugaskan kepadanya. Jika daftar kosong, minta Admin mencocokkan nama dokter akun dengan data Tenaga Kesehatan, lalu minta Pendaftaran menugaskan dokter pada kunjungan pasien.
+  {% elif session.get('user_role') == 'medical_records' %}Akses Rekam Medis bersifat baca-saja.
+  {% else %}Data pasien yang dapat diakses sesuai peran Anda.{% endif %}
+</p>
+{% endif %}
+<div class="panel">
+  <div class="toolbar-row">
+    <form method="get" class="search-form" role="search">
+      <label>Cari pasien
+        <input type="search" name="q" value="{{ cari }}" placeholder="No RM, NIK, atau nama">
+      </label>
+      <button type="submit">Cari</button>
+    </form>
+  </div>
+<div class="table-wrap" role="region" aria-label="Daftar pasien" tabindex="0">
+  <table>
+    <thead><tr><th>No. Rekam Medis</th><th>Nama lengkap</th><th>Tanggal lahir</th><th>Jenis kelamin</th><th>Penjamin</th><th>Kunjungan terakhir</th><th>Riwayat / Aksi</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+    <tr>
+      <td>{{ r.no_rm }}</td><td>{{ r.nama }}</td><td>{{ r.tanggal_lahir }}</td><td>{{ r.jenis_kelamin }}</td><td>{{ r.cara_bayar }}</td>
+      <td>{{ r.tanggal_kunjungan_terakhir or 'Belum ada kunjungan' }}</td>
+      <td>
+        <div class="patient-actions">
+          <a class="button-secondary" href="{{ url_for('riwayat_pasien', pasien_id=r.id) }}">Riwayat</a>
+          {% if not remote_mode or session.get('user_role') == 'clinic_staff' %}
+          <a class="button-secondary" href="{{ url_for('edit_pasien', pasien_id=r.id) }}">Edit</a>
+          <form method="post" action="{{ url_for('hapus_pasien', pasien_id=r.id) }}" onsubmit="return confirm('Hapus permanen pasien ini beserta semua kunjungan, catatan klinis, resep, dan tagihan? Stok obat tidak dikembalikan. Jejak audit tetap disimpan.');">
+            {% if remote_mode %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
+            <button type="submit" class="danger-button">Hapus</button>
+          </form>
+          {% endif %}
+        </div>
+      </td>
+    </tr>
+    {% else %}
+    <tr>
+      <td colspan="7">
+        {% if session.get('user_role') == 'doctor' %}
+          {% if cari %}Tidak ada pasien dengan kata kunci ini dalam data yang ditugaskan. Periksa pemetaan dokter dan penugasan kunjungan.{% else %}Belum ada pasien yang ditugaskan kepada akun Dokter ini. Periksa pemetaan dokter dan penugasan kunjungan.{% endif %}
+        {% else %}Pasien tidak ditemukan.{% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+</div>
+{% endblock %}

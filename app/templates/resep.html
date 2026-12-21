@@ -1,0 +1,164 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="page-heading">
+  <div>
+    <h2>Resep Elektronik</h2>
+    <p>Resep dan Penyerahan Obat untuk pasien rawat jalan, termasuk jumlah serta aturan pakai.</p>
+  </div>
+</header>
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+{% if not remote_mode or session.get('user_role') != 'pharmacist' %}
+<section class="panel">
+  <h3>Tambah Obat ke Resep</h3>
+<p class="context-note">Resep tersedia setelah dokter menyimpan diagnosis dan hasil. Tambahkan satu atau beberapa obat.</p>
+<form method="post" class="grid">
+  {% if remote_mode %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
+  <label class="full-span">Kunjungan pasien
+    <select name="kunjungan_id" required>
+      {% for k in kunjungan %}
+      <option value="{{ k.id }}">{{ k.no_rm }} - {{ k.nama }} · {{ k.tanggal }} · {{ k.nama_poli }} ({{ k.status|visit_status }})</option>
+      {% else %}
+      <option value="" disabled selected>Belum ada kunjungan terdaftar</option>
+      {% endfor %}
+    </select>
+  </label>
+  <div class="full-span" id="prescription-medicines">
+    <div class="grid prescription-medicine-row" data-medication-row>
+      <label>Obat
+        <select name="kode_obat" required>
+          {% for o in obat %}
+          <option value="{{ o.kode_obat }}">{{ o.nama_obat }} {{ o.kekuatan }} ({{ o.satuan }}) - Rp{{ "%.0f"|format(o.harga_satuan|default(0)|float) }} - stok {{ o.stok }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>Dosis per kali minum
+        <input name="dosis" type="number" min="0.1" step="0.1" value="1" required>
+      </label>
+      <label>Frekuensi per hari
+        <input name="frekuensi" type="number" min="1" max="24" value="3" required>
+      </label>
+      <label>Jumlah <input name="jumlah" type="number" min="1" value="10" required></label>
+      <label>Aturan pakai
+        <select name="aturan_pakai" required>
+          <option>3 x 1 sesudah makan</option>
+          <option>1 x 1 sesudah makan</option>
+          <option>Bila demam</option>
+        </select>
+      </label>
+    </div>
+  </div>
+  <div class="actions">
+    <button type="button" class="button-secondary" id="add-prescription-medicine">Tambah obat lain</button>
+  </div>
+  <div class="actions"><button type="submit">Simpan resep</button></div>
+</form>
+</section>
+{% endif %}
+
+{% if not remote_mode or session.get('user_role') == 'pharmacist' %}
+<section class="panel table-panel">
+  <h3>Stok Obat</h3>
+  <p class="context-note">Stok berkurang saat dokter menyimpan resep dan dapat ditambah oleh petugas farmasi.</p>
+  <div class="table-wrap" role="region" aria-label="Stok obat" tabindex="0">
+    <table>
+      <thead><tr><th>Kode</th><th>Nama obat</th><th>Kekuatan</th><th>Satuan</th><th>Stok</th><th>Tambah stok</th></tr></thead>
+      <tbody>
+      {% for o in obat %}
+      <tr>
+        <td>{{ o.kode_obat }}</td>
+        <td>{{ o.nama_obat }}</td>
+        <td>{{ o.kekuatan }}</td>
+        <td>{{ o.satuan }}</td>
+        <td><strong>{{ o.stok }}</strong></td>
+        <td>
+          <form method="post" action="{{ url_for('tambah_stok_obat', kode_obat=o.kode_obat) }}" class="grid">
+            {% if remote_mode %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
+            <input name="jumlah_tambah" type="number" min="1" value="100" required>
+            <button type="submit">Tambah</button>
+          </form>
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="6">Belum ada obat terdaftar.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+
+<section class="panel table-panel">
+<h3>Daftar Resep</h3>
+<p class="context-note">Pemetaan FHIR MedicationRequest tersedia melalui <code>/api/medication-requests</code>.</p>
+<div class="table-wrap" role="region" aria-label="Daftar resep" tabindex="0">
+<table>
+  <thead>
+    <tr><th>Nomor resep / dokter</th><th>Pasien</th><th>Obat</th><th>Dosis</th><th>Frekuensi</th><th>Jumlah</th><th>Aturan pakai</th>{% if not remote_mode or session.get('user_role') != 'pharmacist' %}<th>Tagihan</th><th>Pembayaran</th>{% endif %}<th>Status obat</th><th>Aksi</th></tr>
+  </thead>
+  <tbody>
+  {% for r in rows %}
+    <tr>
+      <td>{{ r.nomor_resep }}<br><small>{{ r.dibuat_oleh }} · {{ r.dibuat_pada }}</small></td>
+      <td>{{ r.no_rm }} - {{ r.nama }}</td>
+      <td>{{ r.nama_obat }} {{ r.kekuatan }}</td>
+      <td>{{ r.dosis }} {{ r.satuan }}</td>
+      <td>{{ r.frekuensi }} kali sehari</td>
+      <td>{{ r.jumlah }}</td>
+      <td>{{ r.aturan_pakai }}</td>
+      {% if not remote_mode or session.get('user_role') != 'pharmacist' %}
+      <td>Rp{{ "%.0f"|format(r.jumlah_tagihan|float) }}</td>
+      <td>
+        {% if r.status_pembayaran == 'lunas' %}
+        <strong>Lunas</strong><br>
+        {{ r.metode_pembayaran }} - Rp{{ "%.0f"|format(r.jumlah_bayar|float) }}
+        {% else %}
+        Belum bayar
+        Menunggu kasir
+        {% endif %}
+      </td>
+      {% endif %}
+      <td>{{ r.status|prescription_status }}</td>
+      <td>
+        {% if not remote_mode or session.get('user_role') == 'pharmacist' %}
+        <a class="button-secondary" href="{{ url_for('cetak_resep', resep_id=r.id) }}">Cetak resep</a>
+        {% endif %}
+        {% if r.status == 'sedang_disiapkan' and r.status_pembayaran == 'lunas' and (not remote_mode or session.get('user_role') == 'pharmacist') %}
+        <button type="button" class="button-secondary"
+                data-pharmacy-call data-patient-name="{{ r.nama }}"
+                aria-label="Panggil {{ r.nama }} untuk mengambil obat"
+                title="Panggil pasien untuk mengambil obat di Farmasi">
+          <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none"
+               stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 10v4h4l5 4V6l-5 4H4Z"/>
+            <path d="M17 9a5 5 0 0 1 0 6m2.5-8.5a8.5 8.5 0 0 1 0 11"/>
+          </svg>
+          Panggil ambil obat
+        </button>
+        {% endif %}
+        {% if remote_mode and session.get('user_role') == 'doctor' %}
+        Diproses oleh farmasi
+        {% else %}
+        {% if r.status == 'dikirim' %}
+        <form method="post" action="{{ url_for('serahkan_resep', resep_id=r.id) }}">
+          {% if remote_mode %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
+          <button type="submit">Mulai menyiapkan</button>
+        </form>
+        {% elif r.status == 'sedang_disiapkan' and r.status_pembayaran == 'lunas' %}
+        <form method="post" action="{{ url_for('serahkan_resep', resep_id=r.id) }}">
+          {% if remote_mode %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
+          <button type="submit">Konfirmasi penyerahan</button>
+        </form>
+        {% elif r.status == 'sedang_disiapkan' %}
+        Menunggu pembayaran
+        {% else %}Selesai{% endif %}
+        {% endif %}
+      </td>
+    </tr>
+  {% else %}
+    <tr><td colspan="{% if remote_mode and session.get('user_role') == 'pharmacist' %}9{% else %}11{% endif %}">Belum ada resep tercatat.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+</section>
+{% endblock %}

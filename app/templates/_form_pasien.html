@@ -1,0 +1,29 @@
+{% if remote_mode %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
+<label>No. Rekam Medis
+  <input value="{{ form_data.get('no_rm', 'Dibuat otomatis setelah pasien disimpan') }}" readonly>
+</label>
+<label>NIK
+  <input name="nik" type="text" inputmode="numeric" pattern="[0-9]{16}" minlength="16" maxlength="16" data-digits-only value="{{ form_data.get('nik', '') }}" placeholder="16 digit angka" required>
+</label>
+<label>Nama lengkap <input name="nama" value="{{ form_data.get('nama', '') }}" placeholder="Nama pasien" required></label>
+<label>Tanggal lahir <input type="date" name="tanggal_lahir" value="{{ form_data.get('tanggal_lahir', '') }}" required></label>
+<label>Jenis kelamin
+  <select name="jenis_kelamin">
+    <option value="LAKI-LAKI" {% if form_data.get('jenis_kelamin', 'LAKI-LAKI') == 'LAKI-LAKI' %}selected{% endif %}>LAKI-LAKI</option>
+    <option value="PEREMPUAN" {% if form_data.get('jenis_kelamin') == 'PEREMPUAN' %}selected{% endif %}>PEREMPUAN</option>
+  </select>
+</label>
+<label>Cara bayar
+  <select name="cara_bayar">
+    <option value="UMUM" {% if form_data.get('cara_bayar', 'UMUM') == 'UMUM' %}selected{% endif %}>UMUM</option>
+    <option value="BPJS" {% if form_data.get('cara_bayar') == 'BPJS' %}selected{% endif %}>BPJS</option>
+  </select>
+</label>
+<label>Nomor BPJS
+  <input name="bpjs" type="text" inputmode="numeric" pattern="[0-9]{13}" minlength="13" maxlength="13" data-digits-only value="{{ form_data.get('bpjs', '') }}" placeholder="13 digit angka">
+</label>
+<label>Alamat <input name="alamat" value="{{ form_data.get('alamat', '') }}" placeholder="Alamat pasien" required></label>
+<div class="actions">
+  <button type="submit">{{ submit_label }}</button>
+  {% if cancel_url %}<a class="button-secondary" href="{{ cancel_url }}">Batal</a>{% endif %}
+</div>

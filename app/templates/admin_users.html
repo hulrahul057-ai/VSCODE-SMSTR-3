@@ -1,0 +1,245 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="admin-context-bar" aria-label="Navigasi dan profil">
+  <nav class="breadcrumbs" aria-label="Breadcrumb">
+    <span>Siraja RME</span><span aria-hidden="true">/</span>
+    <span>Admin</span><span aria-hidden="true">/</span>
+    <strong aria-current="page">Manajemen Pengguna</strong>
+  </nav>
+  <div class="admin-context-tools">
+    <label class="user-search" for="filter-users">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></svg>
+      <input id="filter-users" type="search" placeholder="Cari nama, username, email, atau role..." autocomplete="off">
+    </label>
+    <span class="notification-mark" aria-label="Notifikasi" title="Notifikasi">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg>
+      <i aria-hidden="true"></i>
+    </span>
+    <div class="admin-identity">
+      <span class="admin-avatar" aria-hidden="true">{{ (session.get('display_name') or session.get('user_email') or 'A')[:1]|upper }}</span>
+      <span><strong>{{ session.get('display_name') or 'Admin Sistem' }}</strong><small>Admin · {{ session.get('user_email') or 'Administrator' }}</small></span>
+    </div>
+  </div>
+</section>
+
+<header class="page-heading admin-page-heading">
+  <div>
+    <p class="eyebrow">ADMINISTRASI SISTEM</p>
+    <h2>Manajemen Pengguna</h2>
+    <p>Kelola akun, unit kerja, status, dan hak akses pengguna SiRaJa-RME.</p>
+  </div>
+  <button type="button" class="button-link admin-add-button" data-dialog-open="add-user-dialog"
+          {% if not service_role_configured %}disabled{% endif %}>
+    <span aria-hidden="true">+</span> Tambah Pengguna
+  </button>
+</header>
+
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+{% if not service_role_configured %}
+<div class="error user-management-setup" role="alert">
+  <strong>Tambah dan ubah akun belum aktif.</strong>
+  <span>Atur <code>SUPABASE_SERVICE_ROLE_KEY</code> di file <code>.env</code> lokal dari kunci server Supabase, lalu restart aplikasi. Jangan bagikan atau masukkan kunci ini ke browser.</span>
+</div>
+{% endif %}
+
+<section class="admin-user-summary" aria-label="Ringkasan pengguna">
+  <article><span>Total pengguna</span><strong>{{ users|length }}</strong></article>
+  <article><span>Akun aktif</span><strong>{{ users|selectattr('is_active')|list|length }}</strong></article>
+  <article><span>Akun nonaktif</span><strong>{{ users|rejectattr('is_active')|list|length }}</strong></article>
+</section>
+<section class="role-counts" aria-label="Jumlah pengguna berdasarkan role">
+  <strong>Pengguna per role</strong>
+  <div>
+    {% for role, label in roles.items() %}
+    <span>{{ label }} <b>{{ role_counts[role] }}</b></span>
+    {% endfor %}
+    {% if role_counts['unassigned'] %}<span>Belum diatur <b>{{ role_counts['unassigned'] }}</b></span>{% endif %}
+  </div>
+</section>
+<section class="role-access-panel" aria-label="Peran dan hak akses">
+  <h3>Peran dan hak akses</h3>
+  <div class="role-access-grid">
+    {% for role, label in roles.items() %}
+    <article>
+      <strong>{{ label }}</strong>
+      <p>{{ role_access_descriptions[role] }}</p>
+    </article>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="panel admin-users-panel">
+  <div class="admin-table-heading">
+    <div><h3>Daftar Pengguna</h3><p>Informasi akun dan hak akses seluruh petugas.</p></div>
+    <div class="admin-filters">
+      <label>Role
+        <select id="filter-role">
+          <option value="">Semua role</option>
+          {% for role, label in roles.items() %}
+          <option value="{{ role }}">{{ label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>Status
+        <select id="filter-status">
+          <option value="">Semua status</option>
+          <option value="active">Aktif</option>
+          <option value="inactive">Nonaktif</option>
+        </select>
+      </label>
+    </div>
+  </div>
+  <p id="user-result-count" class="user-result-count" aria-live="polite">{{ users|length }} pengguna</p>
+  <div class="table-wrap admin-table-wrap" role="region" aria-label="Daftar pengguna" tabindex="0">
+    <table class="admin-users-table">
+      <thead>
+        <tr>
+          <th>Nama Lengkap</th><th>Username</th><th>Email</th><th>No. Telepon</th>
+          <th>Role/Jabatan</th><th>Unit/Bagian</th><th>Status</th>
+          <th>Dibuat</th><th>Aksi</th>
+        </tr>
+      </thead>
+      <tbody id="user-table-body">
+      {% for user in users %}
+        <tr class="user-row"
+            data-name="{{ user.display_name or '' }}"
+            data-email="{{ user.email or '' }}"
+            data-username="{{ user.username or '' }}"
+            data-role="{{ user.role }}"
+            data-role-label="{{ roles.get(user.role, '') }}"
+            data-status="{{ 'active' if user.is_active else 'inactive' }}">
+          <td><strong class="user-name">{{ user.display_name or 'Nama belum diatur' }}</strong></td>
+          <td>{{ user.username or '—' }}</td>
+          <td class="user-email">{{ user.email or '—' }}</td>
+          <td>{{ user.phone or '—' }}</td>
+          <td><span class="role-label role-{{ user.role }}">{{ roles.get(user.role, 'Belum diatur') }}</span></td>
+          <td>{{ user.unit or '—' }}</td>
+          <td>
+            <span class="user-status {% if user.is_active %}is-active{% else %}is-inactive{% endif %}">
+              <span aria-hidden="true"></span>{{ 'Aktif' if user.is_active else 'Nonaktif' }}
+            </span>
+          </td>
+          <td>{{ user.created_at.strftime('%d %b %Y') if user.created_at else '—' }}</td>
+          <td>
+            <div class="user-actions">
+              <button type="button" class="action-button edit-action"
+                      data-dialog-open="edit-user-{{ user.user_id }}">Edit</button>
+              <form method="post" action="{{ url_for('admin_reset_password', user_id=user.user_id) }}"
+                    data-confirm="Kirim tautan reset password ke {{ user.email }}?">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="action-button reset-action"
+                        {% if not service_role_configured or not user.is_active %}disabled{% endif %}>
+                  Reset Password
+                </button>
+              </form>
+              <form method="post" action="{{ url_for('admin_update_user_status', user_id=user.user_id) }}"
+                    data-confirm="{{ 'Nonaktifkan' if user.is_active else 'Aktifkan' }} akun {{ user.display_name or user.email }}?">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="action" value="{{ 'deactivate' if user.is_active else 'activate' }}">
+                <button type="submit" class="action-button {% if user.is_active %}deactivate-action{% else %}activate-action{% endif %}"
+                        {% if not service_role_configured %}disabled{% endif %}>
+                  {{ 'Nonaktifkan' if user.is_active else 'Aktifkan' }}
+                </button>
+              </form>
+              <form method="post" action="{{ url_for('admin_delete_user', user_id=user.user_id) }}"
+                    data-confirm="Hapus permanen akun {{ user.display_name or user.email }}? Tindakan ini tidak dapat dibatalkan.">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="action-button delete-action"
+                        {% if not service_role_configured %}disabled{% endif %}>Hapus</button>
+              </form>
+            </div>
+          </td>
+        </tr>
+      {% else %}
+        <tr class="user-empty-row"><td colspan="9">Belum ada pengguna terdaftar.</td></tr>
+      {% endfor %}
+        <tr id="user-filter-empty" hidden><td colspan="9">Tidak ada pengguna yang cocok dengan pencarian atau filter.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<dialog class="user-dialog" id="add-user-dialog" aria-labelledby="add-user-title">
+  <form method="post" action="{{ url_for('admin_create_user') }}" class="user-dialog-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="user-dialog-heading">
+      <div><p class="eyebrow">AKUN BARU</p><h3 id="add-user-title">Tambah Pengguna</h3></div>
+      <button type="button" class="dialog-close" data-dialog-close aria-label="Tutup">×</button>
+    </div>
+    <div class="user-form-grid">
+      <label>Nama lengkap<input name="display_name" maxlength="150" autocomplete="name" required></label>
+      <label>Username untuk login<input name="username" maxlength="150" autocomplete="username" required></label>
+      <label>Email<input type="email" name="email" maxlength="320" autocomplete="email" required></label>
+      <label>Nomor telepon<input type="tel" name="phone" maxlength="24" autocomplete="tel"></label>
+      <label>Password awal<input type="password" name="password" minlength="8" maxlength="128" autocomplete="new-password" required></label>
+      <label>Role/Jabatan
+        <select name="role" required>
+          {% for role, label in roles.items() %}<option value="{{ role }}" {% if role == 'clinic_staff' %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Unit/Bagian<input name="unit" maxlength="120" placeholder="Contoh: Poli Umum"></label>
+      <label>Status akun<select name="status"><option value="active">Aktif</option><option value="inactive">Nonaktif</option></select></label>
+      <label class="doctor-name-field">Dokter pada data tenaga kesehatan
+        <select name="doctor_name">
+          <option value="" selected disabled>Pilih dokter</option>
+          {% for doctor_name in doctor_names %}<option value="{{ doctor_name }}">{{ doctor_name }}</option>{% endfor %}
+        </select>
+      </label>
+    </div>
+    <p class="dialog-help">Pengguna dapat login dengan email atau username dan password awal ini. Password tidak disimpan atau ditampilkan kembali di halaman manajemen.</p>
+    <div class="user-dialog-actions">
+      <button type="button" class="button-link button-link-secondary" data-dialog-close>Batal</button>
+      <button type="submit" class="button-link" {% if not service_role_configured %}disabled{% endif %}>Buat akun</button>
+    </div>
+  </form>
+</dialog>
+
+{% for user in users %}
+<dialog class="user-dialog" id="edit-user-{{ user.user_id }}" aria-labelledby="edit-user-title-{{ user.user_id }}">
+  <form method="post" action="{{ url_for('admin_update_user', user_id=user.user_id) }}" class="user-dialog-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="user-dialog-heading">
+      <div><p class="eyebrow">PERBARUI AKUN</p><h3 id="edit-user-title-{{ user.user_id }}">Edit Pengguna</h3></div>
+      <button type="button" class="dialog-close" data-dialog-close aria-label="Tutup">×</button>
+    </div>
+    <div class="user-form-grid">
+      <label>Nama lengkap<input name="display_name" value="{{ user.display_name or '' }}" maxlength="150" required></label>
+      <label>Username untuk login<input name="username" value="{{ user.username or '' }}" maxlength="150" required></label>
+      <label>Email<input type="email" name="email" value="{{ user.email or '' }}" maxlength="320" required></label>
+      <label>Nomor telepon<input type="tel" name="phone" value="{{ user.phone or '' }}" maxlength="24"></label>
+      <label>Role/Jabatan
+        <select name="role" required>
+          {% if user.role == 'unassigned' %}<option value="" selected disabled>Belum diatur</option>{% endif %}
+          {% for role, label in roles.items() %}<option value="{{ role }}" {% if user.role == role %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Unit/Bagian<input name="unit" value="{{ user.unit or '' }}" maxlength="120"></label>
+      <label>Status akun
+        <select name="status" required>
+          <option value="active" {% if user.is_active %}selected{% endif %}>Aktif</option>
+          <option value="inactive" {% if not user.is_active %}selected{% endif %}>Nonaktif</option>
+        </select>
+      </label>
+      <label class="doctor-name-field">Dokter pada data tenaga kesehatan
+        <select name="doctor_name">
+          <option value="" disabled {% if user.doctor_name not in doctor_names %}selected{% endif %}>Pilih dokter dari data master</option>
+          {% for doctor_name in doctor_names %}
+          <option value="{{ doctor_name }}" {% if user.doctor_name == doctor_name %}selected{% endif %}>{{ doctor_name }}</option>
+          {% endfor %}
+        </select>
+        {% if user.doctor_name and user.doctor_name not in doctor_names %}
+        <small class="doctor-name-warning">Nama dokter akun saat ini tidak cocok dengan data tenaga kesehatan.</small>
+        {% endif %}
+      </label>
+      <label>Password baru (opsional)<input type="password" name="new_password" minlength="8" maxlength="128" autocomplete="new-password"></label>
+      <label>Konfirmasi password baru<input type="password" name="confirm_password" minlength="8" maxlength="128" autocomplete="new-password"></label>
+    </div>
+    <p class="dialog-help">Kosongkan kedua kolom password jika tidak ingin mengubahnya. Password lama tidak pernah ditampilkan.</p>
+    <div class="user-dialog-actions">
+      <button type="button" class="button-link button-link-secondary" data-dialog-close>Batal</button>
+      <button type="submit" class="button-link" {% if not service_role_configured %}disabled{% endif %}>Simpan perubahan</button>
+    </div>
+  </form>
+</dialog>
+{% endfor %}
+{% endblock %}

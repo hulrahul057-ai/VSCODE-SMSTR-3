@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="page-heading">
+  <div>
+    <h2>Pendaftaran Rawat Jalan</h2>
+    <p>Cari pasien, pilih poli dan jadwal praktik untuk membuat kunjungan.</p>
+  </div>
+</header>
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+{% if not remote_mode or session.get('user_role') == 'clinic_staff' %}
+<div class="appointment-grid">
+  <section class="panel">
+    <h3>Pilih Poli & Tanggal</h3>
+    <form method="get" class="grid" aria-label="Pilih jadwal praktik">
+      <label>Poli
+        <select name="kode_poli" required>
+          {% for item in poli %}
+          <option value="{{ item.kode_poli }}" {% if item.kode_poli == selected_poli %}selected{% endif %}>
+            {{ item.nama_poli }}
+          </option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>Tanggal kunjungan
+        <input type="date" name="tanggal" value="{{ selected_tanggal }}" required>
+      </label>
+      <div class="actions">
+        <button type="submit" class="secondary">Periksa ketersediaan dokter</button>
+        <a class="button secondary" href="{{ url_for('admin_schedules') }}">Lihat semua jadwal</a>
+      </div>
+    </form>
+  </section>
+  <section class="panel">
+    <h3>Detail Kunjungan</h3>
+    <form method="post" class="grid">
+      {% if remote_mode %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
+      <input type="hidden" name="kode_poli" value="{{ selected_poli }}">
+      <input type="hidden" name="tanggal" value="{{ selected_tanggal }}">
+      <label>Pasien
+        <select name="pasien_id" required>
+          {% for p in pasien %}<option value="{{ p.id }}">{{ p.no_rm }} - {{ p.nama }}</option>{% endfor %}
+          {% if not pasien %}<option value="">Belum ada pasien terdaftar</option>{% endif %}
+        </select>
+        {% if not pasien %}<span class="context-note">Tambahkan pasien baru pada menu Data Pasien terlebih dahulu.</span>{% endif %}
+      </label>
+      <div class="full-span">
+        <strong>Dokter ditentukan otomatis</strong>
+        {% if doctors %}
+        <p class="context-note">Dokter akan dipilih dari jadwal poli pada tanggal tersebut berdasarkan ketersediaan kuota.</p>
+        <ul class="schedule-doctor-list">
+          {% for doctor in doctors %}
+          <li>
+            <strong>{{ doctor.nama }}</strong> · {{ doctor.jam_praktik }}
+            {% if doctor.no_str %} · No. STR {{ doctor.no_str }}{% endif %}
+            · Sisa kuota {{ doctor.sisa_kuota }}
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <span class="context-note">Periksa jadwal yang terdaftar atau hubungi Admin untuk menambahkan jadwal praktik.</span>
+        {% endif %}
+      </div>
+      <label class="full-span">Keluhan utama <input name="keluhan" placeholder="Tuliskan keluhan pasien" required></label>
+      <div class="actions"><button type="submit" {% if not doctors or not pasien %}disabled{% endif %}>Simpan pendaftaran</button></div>
+    </form>
+  </section>
+</div>
+{% else %}
+<p class="context-note">Mode dokter hanya menampilkan kunjungan yang ditugaskan.</p>
+{% endif %}
+<section class="panel table-panel">
+<h3>Daftar kunjungan</h3>
+<div class="table-wrap" role="region" aria-label="Daftar kunjungan" tabindex="0">
+<table>
+  <thead><tr><th>No. Kunjungan</th><th>No. Antrean</th><th>No. Rekam Medis</th><th>Nama pasien</th><th>Poli</th><th>Tanggal</th><th>Status</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+  <tr>
+    <td>{{ r.id }}</td>
+    <td>{% if r.nomor_antrean %}{{ r.kode_poli }}-{{ "%03d"|format(r.nomor_antrean) }}{% else %}—{% endif %}</td>
+    <td>{{ r.no_rm }}</td><td>{{ r.nama }}</td><td>{{ r.nama_poli or r.kode_poli }} ({{ r.kode_poli }})</td>
+    <td>{{ r.tanggal }}</td><td>{{ r.status|visit_status }}</td>
+  </tr>
+  {% else %}
+  <tr><td colspan="7">Belum ada kunjungan tercatat.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+</section>
+{% endblock %}

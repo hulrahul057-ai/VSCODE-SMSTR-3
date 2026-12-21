@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="page-heading">
+  <div>
+    <p class="eyebrow">PENGELOLAAN KATALOG</p>
+    <h2>Master Pemeriksaan Laboratorium</h2>
+    <p>Masukkan kode dari katalog LOINC resmi. Aplikasi tidak membuat atau menebak kode; format dan tautan diperiksa, tetapi keberadaan kode tetap harus diverifikasi Admin pada katalog resmi.</p>
+  </div>
+</header>
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+
+<section class="panel">
+  <h3>Tambah Pemeriksaan</h3>
+  <form method="post" class="grid">
+    {% if remote_mode %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
+    <label>Nama pemeriksaan
+      <input name="nama_pemeriksaan" required>
+    </label>
+    <label>Kode LOINC
+      <input name="loinc_code" pattern="[0-9]+-[0-9]+" placeholder="Kode resmi dari LOINC" required>
+    </label>
+    <label class="full-span">Sumber resmi LOINC
+      <input name="loinc_source" type="url" placeholder="https://loinc.org/{kode}/" required>
+    </label>
+    <label>Spesimen
+      <input name="spesimen" placeholder="Contoh: Serum" required>
+    </label>
+    <label>Metode
+      <input name="metode" required>
+    </label>
+    <label>Satuan
+      <input name="satuan" placeholder="Isi sesuai katalog" required>
+    </label>
+    <label>Nilai rujukan
+      <input name="nilai_rujukan" placeholder="Isi nilai resmi atau 'Tidak tersedia'" required>
+    </label>
+    <div class="actions"><button type="submit">Simpan pemeriksaan</button></div>
+  </form>
+</section>
+
+<section class="panel table-panel">
+  <h3>Daftar Master</h3>
+  <div class="table-wrap" role="region" aria-label="Master pemeriksaan laboratorium" tabindex="0">
+    <table>
+      <thead>
+        <tr><th>Nama</th><th>LOINC / Sumber</th><th>Spesimen</th><th>Metode</th><th>Satuan</th><th>Rujukan</th><th>Status</th><th>Aksi</th></tr>
+      </thead>
+      <tbody>
+      {% for row in rows %}
+        <tr>
+          <td>{{ row.nama_pemeriksaan }}</td>
+          <td><a href="{{ row.loinc_source }}" target="_blank" rel="noopener">{{ row.loinc_code }}</a></td>
+          <td>{{ row.spesimen }}</td>
+          <td>{{ row.metode }}</td>
+          <td>{{ row.satuan }}</td>
+          <td>{{ row.nilai_rujukan }}</td>
+          <td>{{ 'Aktif' if row.aktif else 'Nonaktif' }}</td>
+          <td>
+            <form method="post">
+              {% if remote_mode %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
+              <input type="hidden" name="action" value="toggle">
+              <input type="hidden" name="test_id" value="{{ row.id }}">
+              <button type="submit" class="button-secondary">{{ 'Nonaktifkan' if row.aktif else 'Aktifkan' }}</button>
+            </form>
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="8">Katalog belum diisi.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}
