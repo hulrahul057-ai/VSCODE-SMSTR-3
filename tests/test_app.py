@@ -1671,6 +1671,44 @@ def test_direktori_pasien_dokter_tetap_dalam_cakupan_tugas(monkeypatch):
     assert queries[0][1] == ("dr. Dokter Uji",)
 
 
+def test_direktori_pasien_menampilkan_data_supabase_dan_tautan_detail(monkeypatch):
+    client, login_response = _remote_client_for_role(monkeypatch, "clinic_staff")
+    assert login_response.status_code == 302
+    queries = []
+    patient = {
+        "id": 21,
+        "no_rm": "RM-SUPABASE-21",
+        "nik": "3201000101800021",
+        "nama": "Pasien Supabase",
+        "tanggal_lahir": "1980-01-01",
+        "jenis_kelamin": "LAKI-LAKI",
+        "alamat": "Jl. Contoh 21",
+        "no_telepon": "081234567821",
+    }
+
+    class FakeConnection:
+        def execute(self, query, parameters=()):
+            queries.append((query, parameters))
+            return _FakeResult([patient])
+
+        def close(self):
+            pass
+
+    import app.routes
+    monkeypatch.setattr(app.routes, "get_db", lambda *args: FakeConnection())
+
+    response = client.get("/pasien", base_url="https://localhost")
+
+    assert response.status_code == 200
+    assert "FROM pasien p" in queries[0][0]
+    assert "ORDER BY p.id DESC" in queries[0][0]
+    assert queries[0][1] == ()
+    for value in patient.values():
+        if value != patient["id"]:
+            assert str(value).encode() in response.data
+    assert b'href="/pasien/21/riwayat"' in response.data
+
+
 def test_pasien_tanpa_kunjungan_dapat_dihapus(client):
     assert _register_test_patient(client).status_code == 302
     con = sqlite3.connect(client.application.config["DATABASE"])
@@ -5070,6 +5108,7 @@ def test_admin_mendapatkan_dashboard_dan_dapat_membuka_modul_lain(monkeypatch):
     assert dashboard.status_code == 200
     assert b"Dashboard Admin" in dashboard.data
     assert b'href="/pasien"' in dashboard.data
+    assert b">Data Pasien</a>" in dashboard.data
     assert patient_page.status_code == 200
     assert b"Data pasien terdaftar" in patient_page.data
     assert b'data-theme-toggle' in dashboard.data
@@ -6276,6 +6315,7 @@ def test_dashboard_petugas_menampilkan_antrian_hari_ini(monkeypatch):
     assert login_response.status_code == 302
     assert response.status_code == 200
     assert b"Dashboard Pendaftaran" in response.data
+    assert b">Data Pasien</a>" in response.data
     assert b"Kunjungan hari ini" in response.data
     assert b"Dokter Uji" in response.data
     assert b"Antrean hari ini" in response.data

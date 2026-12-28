@@ -28,7 +28,7 @@
   <link rel="preload" as="image" href="{{ url_for('static', filename='si-raja-login-hd.webp', v=config['STATIC_IMAGE_VERSION']) }}"
         media="(min-width: 701px)" type="image/webp" fetchpriority="high">
   {% endif %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='20261228-4') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='20261229-1') }}">
 </head>
 <body class="{% if request.endpoint in ('login', 'forgot_password') %}auth-page{% if request.endpoint == 'login' %} auth-login-page{% endif %}{% else %}app-shell{% endif %}">
   <a class="skip-link" href="#main-content">Lewati ke konten utama</a>
