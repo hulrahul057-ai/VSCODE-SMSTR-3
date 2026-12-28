@@ -61,7 +61,7 @@ Aplikasi Flask ini dapat dijalankan sebagai Python Function di Vercel. Database 
 1. Buat proyek Supabase, lalu siapkan skema dan migrasi sesuai bagian **Menggunakan Supabase** di bawah. Pastikan koneksi PostgreSQL dari lingkungan Vercel diizinkan dan gunakan SSL.
 2. Push repositori ke GitHub/GitLab, impor repositori di Vercel, dan pilih root folder proyek ini. Vercel mendeteksi Python dari `requirements.txt`; tidak perlu build command atau output directory khusus.
 3. Tambahkan Environment Variables di Vercel untuk **Production**, **Preview**, dan **Development** sesuai kebutuhan:
-   - `SUPABASE_URL`: URL proyek Supabase.
+   - `SUPABASE_URL`: URL dasar proyek Supabase (contoh `https://<project-ref>.supabase.co`). Backend juga membuang akhiran `/rest/v1` atau `/auth/v1` jika URL API lengkap tertempel.
    - `SUPABASE_ANON_KEY`: publishable/anon key proyek.
    - `SUPABASE_DB_URL`: connection string PostgreSQL mode session (port 5432) dengan SSL. Simpan hanya sebagai secret server.
    - `SECRET_KEY`: nilai acak rahasia minimal 32 karakter.

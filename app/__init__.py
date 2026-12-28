@@ -3,7 +3,7 @@ import gzip
 import os
 import socket
 from threading import Lock
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlunsplit
 
 from flask import Flask, request
 from cachelib.file import FileSystemCache
@@ -37,12 +37,26 @@ def _resolve_postgres_hostaddr(database):
     return addresses[0][4][0] if addresses else None
 
 
+def _normalize_supabase_url(value):
+    value = value.strip()
+    if not value:
+        return value
+
+    parsed = urlsplit(value)
+    path = parsed.path.rstrip("/")
+    for api_path in ("/rest/v1", "/auth/v1"):
+        if path.endswith(api_path):
+            path = path[:-len(api_path)]
+            break
+    return urlunsplit(parsed._replace(path=path.rstrip("/")))
+
+
 def create_app(test_config=None):
     load_dotenv()
     app = Flask(__name__, instance_relative_config=True)
     instance_path = app.instance_path
     project_root = os.path.dirname(app.root_path)
-    supabase_url = os.getenv("SUPABASE_URL", "").strip()
+    supabase_url = _normalize_supabase_url(os.getenv("SUPABASE_URL", ""))
     supabase_anon_key = os.getenv("SUPABASE_ANON_KEY", "").strip()
     supabase_db_url = os.getenv("SUPABASE_DB_URL", "").strip()
     supabase_service_role_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "").strip()
