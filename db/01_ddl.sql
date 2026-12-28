@@ -14,11 +14,13 @@ CREATE TABLE IF NOT EXISTS pasien (
   no_rm TEXT NOT NULL UNIQUE,
   nik TEXT NOT NULL UNIQUE,
   nama TEXT NOT NULL,
+  tempat_lahir TEXT NOT NULL DEFAULT '',
   tanggal_lahir TEXT NOT NULL,
   jenis_kelamin TEXT NOT NULL,
   cara_bayar TEXT NOT NULL CHECK (cara_bayar IN ('UMUM','BPJS')),
   no_bpjs TEXT,
   alamat TEXT NOT NULL,
+  no_telepon TEXT NOT NULL DEFAULT '',
   allergy_type TEXT NOT NULL DEFAULT 'unknown'
     CHECK (allergy_type IN ('drug', 'food', 'other', 'none', 'unknown')),
   allergy_details TEXT NOT NULL DEFAULT '',

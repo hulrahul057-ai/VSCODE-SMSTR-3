@@ -456,7 +456,7 @@ def test_dashboard(client):
 
 def test_static_assets_bercache_dan_url_gambar_login_berversi(client):
     login_page = client.get("/login")
-    asset = client.get("/static/app.js?v=20261221-5")
+    asset = client.get("/static/app.js?v=20261228-2")
 
     assert login_page.status_code == 200
     assert b"si-raja-login-hd.webp?v=20261221-1" in login_page.data
@@ -654,14 +654,109 @@ def test_nomor_rm_mengikuti_terakhir_tanpa_mengubah_pasien_lama(client):
     con.close()
 
 
-def test_tambah_pasien_menggunakan_modal_dengan_tombol_tutup(client):
+def test_data_pasien_hanya_menampilkan_direktori_baca_saja(client):
     page = client.get("/pasien")
 
     assert page.status_code == 200
+    assert b"Tambah Pasien" not in page.data
+    assert b'name="q"' not in page.data
+    assert b'<dialog' not in page.data
+    assert b"NIK" in page.data
+    assert b"Nomor telepon" in page.data
+
+
+def test_pendaftaran_menyediakan_modal_tambah_pasien_dan_pencarian(client):
+    page = client.get("/kunjungan")
+
+    assert page.status_code == 200
+    assert b'data-registration-panel' in page.data
+    assert b'class="appointment-grid"' not in page.data
+    assert b"Pilih Poli &amp; Tanggal" not in page.data
+    section_order = [
+        page.data.index(b'data-patient-search'),
+        page.data.index(b'id="schedule-filter"'),
+        page.data.index(b'class="doctor-availability"'),
+        page.data.index(b'id="visit-registration-form"'),
+    ]
+    assert section_order == sorted(section_order)
     assert b'data-dialog-open="add-patient-dialog"' in page.data
     assert b'<dialog class="user-dialog patient-dialog"' in page.data
     assert b'data-dialog-close aria-label="Tutup"' in page.data
-    assert b'name="no_rm"' not in page.data
+    assert b'Simpan Pasien' in page.data
+    assert b"Tempat lahir" in page.data
+    assert b"Nomor telepon" in page.data
+    assert b"Periksa ketersediaan dokter" not in page.data
+
+
+def test_pencarian_pasien_pendaftaran_mendukung_nik_rm_dan_nama(client):
+    _register_test_patient(client, "RM0000101", "9999010101800101")
+
+    for query in ("9999010101800101", "RM0000101", "Pasien Uji"):
+        response = client.get("/api/pasien/cari", query_string={"q": query})
+        assert response.status_code == 200
+        assert response.json["results"][0]["no_rm"] == "RM0000101"
+        assert response.json["results"][0]["nik"] == "9999010101800101"
+        assert response.json["results"][0]["nama"] == "Pasien Uji"
+
+
+def test_tambah_pasien_dari_modal_membuat_rm_unik_dan_memilihnya(client):
+    response = client.post("/kunjungan", data={
+        "action": "create_patient",
+        "kode_poli": "UMU",
+        "tanggal": "2026-12-07",
+        "nik": "9999010101800222",
+        "nama": "Pasien Modal",
+        "tempat_lahir": "Bandung",
+        "tanggal_lahir": "1980-01-01",
+        "jenis_kelamin": "LAKI-LAKI",
+        "cara_bayar": "UMUM",
+        "bpjs": "",
+        "alamat": "Alamat Modal",
+        "no_telepon": "081234567890",
+    })
+
+    con = sqlite3.connect(client.application.config["DATABASE"])
+    patient = con.execute(
+        """SELECT id, no_rm, tempat_lahir, no_telepon
+           FROM pasien WHERE nik='9999010101800222'"""
+    ).fetchone()
+    con.close()
+
+    assert response.status_code == 302
+    assert f"pasien_id={patient[0]}" in response.location
+    assert patient[1:] == ("RM0000009", "Bandung", "081234567890")
+    selected_page = client.get(response.location)
+    assert b"Pasien Modal" in selected_page.data
+
+
+def test_tambah_pasien_dari_modal_menolak_nik_duplikat(client):
+    registration = {
+        "action": "create_patient",
+        "kode_poli": "UMU",
+        "tanggal": "2026-12-07",
+        "nik": "9999010101800223",
+        "nama": "Pasien Modal",
+        "tempat_lahir": "Bandung",
+        "tanggal_lahir": "1980-01-01",
+        "jenis_kelamin": "LAKI-LAKI",
+        "cara_bayar": "UMUM",
+        "bpjs": "",
+        "alamat": "Alamat Modal",
+        "no_telepon": "081234567890",
+    }
+    assert client.post("/kunjungan", data=registration).status_code == 302
+    response = client.post("/kunjungan", data=registration)
+
+    con = sqlite3.connect(client.application.config["DATABASE"])
+    count = con.execute(
+        "SELECT COUNT(*) FROM pasien WHERE nik=?", (registration["nik"],)
+    ).fetchone()[0]
+    con.close()
+
+    assert response.status_code == 200
+    assert b"NIK sudah terdaftar" in response.data
+    assert b'data-open-on-load="true"' in response.data
+    assert count == 1
 
 
 def test_dokter_melihat_triase_terstruktur_dan_pencarian_loinc_opsional(doctor_client):
@@ -866,14 +961,15 @@ def test_migrasi_riwayat_pasien_mempertahankan_data_lama(tmp_path):
     con = sqlite3.connect(path)
     try:
         patient = con.execute(
-            """SELECT nama, allergy_type, allergy_details, disease_history_status,
+            """SELECT nama, tempat_lahir, no_telepon, allergy_type,
+                      allergy_details, disease_history_status,
                       disease_history_name, disease_history_details
                FROM pasien WHERE no_rm='RM-LEGACY'"""
         ).fetchone()
     finally:
         con.close()
 
-    assert patient == ("Pasien Lama", "unknown", "", "unknown", "", "")
+    assert patient == ("Pasien Lama", "", "", "unknown", "", "unknown", "", "")
 
 
 def _register_test_patient(
@@ -1122,7 +1218,7 @@ def test_edit_pasien_menolak_nik_yang_sudah_dipakai(client):
     assert nik_after == "9999010101800101"
 
 
-def test_pasien_menampilkan_tanggal_kunjungan_terakhir(client):
+def test_pasien_menampilkan_kolom_identitas_yang_diminta(client):
     assert _register_test_patient(client).status_code == 302
     con = sqlite3.connect(client.application.config["DATABASE"])
     pasien_id = con.execute(
@@ -1139,7 +1235,11 @@ def test_pasien_menampilkan_tanggal_kunjungan_terakhir(client):
     response = client.get("/pasien")
 
     assert response.status_code == 200
-    assert b"2026-12-08" in response.data
+    assert b"RM0000101" in response.data
+    assert b"9999010101800101" in response.data
+    assert b"Pasien Uji" in response.data
+    assert b"Nomor telepon" in response.data
+    assert b"Kunjungan terakhir" not in response.data
 
 
 def test_riwayat_pasien_mencakup_kunjungan_obat_tagihan_dan_skrining(client):
@@ -1542,7 +1642,7 @@ def test_riwayat_pasien_membatasi_cakupan_peran(
     assert hidden_patient_response.status_code == 404
 
 
-def test_dokter_mencari_pasien_case_insensitive_dalam_cakupan_tugas(monkeypatch):
+def test_direktori_pasien_dokter_tetap_dalam_cakupan_tugas(monkeypatch):
     client, login_response = _remote_client_for_role(monkeypatch, "doctor")
     assert login_response.status_code == 302
     queries = []
@@ -1562,16 +1662,13 @@ def test_dokter_mencari_pasien_case_insensitive_dalam_cakupan_tugas(monkeypatch)
     import app.routes
     monkeypatch.setattr(app.routes, "get_db", lambda *args: FakeConnection())
 
-    response = client.get(
-        "/pasien?q=FAIZAH", base_url="https://localhost"
-    )
+    response = client.get("/pasien", base_url="https://localhost")
 
     assert response.status_code == 200
-    assert b"Tidak ada pasien dengan kata kunci ini dalam data yang ditugaskan" in response.data
-    assert b"data Tenaga Kesehatan" in response.data
-    assert "p.nama ILIKE ?" in queries[0][0]
+    assert b"pasien dengan kunjungan yang ditugaskan" in response.data
     assert "scoped_visit.doctor_name=?" in queries[0][0]
-    assert queries[0][1] == ("%FAIZAH%", "%FAIZAH%", "%FAIZAH%", "dr. Dokter Uji")
+    assert "ILIKE" not in queries[0][0]
+    assert queries[0][1] == ("dr. Dokter Uji",)
 
 
 def test_pasien_tanpa_kunjungan_dapat_dihapus(client):
@@ -1923,7 +2020,7 @@ def test_pendaftaran_nik_invalid(client):
         "alamat": "Jalan Contoh",
     })
     assert b"NIK wajib 16 digit angka" in response.data
-    assert b'value="Pasien Fiktif"' in response.data
+    assert b'name="nik"' not in response.data
 
 
 def test_pendaftaran_nik_kosong_ditolak(client):
@@ -2032,7 +2129,7 @@ def test_pendaftaran_menampilkan_jam_praktik_dokter(client):
     assert response.status_code == 200
     assert b"08:00-12:00" in response.data
     assert b"No. STR STR-FIKTIF-001" in response.data
-    assert b"Lihat semua jadwal" in response.data
+    assert b"Lihat jadwal dokter" in response.data
     assert b"data-queue-call" not in response.data
 
 
@@ -2090,31 +2187,36 @@ def test_pendaftaran_memuat_jadwal_dokter_tanpa_query_per_jadwal(
     response = client.get("/kunjungan?kode_poli=UMU&tanggal=2026-12-21")
 
     assert response.status_code == 200
-    assert b"Dokter Uji 111" in response.data
+    assert b"dr. Maya Pratiwi (Fiktif)" in response.data
     assert len(relevant_queries) == 1
 
 
 def test_nomor_antrean_diurutkan_per_poli_dan_tanggal(client):
     assert _register_test_patient(client).status_code == 302
+    assert _register_test_patient(
+        client, "RM0000102", "9999010101800102"
+    ).status_code == 302
     con = sqlite3.connect(client.application.config["DATABASE"])
-    pasien_id = con.execute(
-        "SELECT id FROM pasien WHERE no_rm='RM0000101'"
-    ).fetchone()[0]
+    pasien_id, pasien_id_lain = con.execute(
+        """SELECT
+             MAX(CASE WHEN no_rm='RM0000101' THEN id END),
+             MAX(CASE WHEN no_rm='RM0000102' THEN id END)
+           FROM pasien"""
+    ).fetchone()
     con.close()
 
     appointments = [
-        ("UMU", "2026-12-07", "1"),
-        ("UMU", "2026-12-07", "1"),
-        ("GIG", "2026-12-07", "2"),
-        ("UMU", "2026-12-08", "1"),
+        ("UMU", "2026-12-07", pasien_id),
+        ("UMU", "2026-12-07", pasien_id_lain),
+        ("GIG", "2026-12-07", pasien_id),
+        ("UMU", "2026-12-08", pasien_id),
     ]
-    for clinic_code, visit_date, doctor_id in appointments:
+    for clinic_code, visit_date, patient_id in appointments:
         response = client.post("/kunjungan", data={
-            "pasien_id": str(pasien_id),
+            "pasien_id": str(patient_id),
             "kode_poli": clinic_code,
             "tanggal": visit_date,
             "keluhan": "Pemeriksaan",
-            "id_nakes": doctor_id,
         })
         assert response.status_code == 302
 
@@ -2136,7 +2238,7 @@ def test_nomor_antrean_diurutkan_per_poli_dan_tanggal(client):
     assert b"UMU-002" in response.data
 
 
-def test_mengubah_poli_kunjungan_memindahkan_nomor_antrean(client):
+def test_kunjungan_menolak_pendaftaran_ganda_pasien_pada_hari_yang_sama(client):
     assert _register_test_patient(client).status_code == 302
     con = sqlite3.connect(client.application.config["DATABASE"])
     pasien_id = con.execute(
@@ -2150,13 +2252,50 @@ def test_mengubah_poli_kunjungan_memindahkan_nomor_antrean(client):
             "kode_poli": "UMU",
             "tanggal": "2026-12-07",
             "keluhan": "Pemeriksaan",
-            "id_nakes": "1",
         })
-        assert response.status_code == 302
+    con = sqlite3.connect(client.application.config["DATABASE"])
+    visits = con.execute(
+        """SELECT COUNT(*) FROM kunjungan
+           WHERE pasien_id=? AND kode_poli='UMU' AND tanggal='2026-12-07'""",
+        (pasien_id,),
+    ).fetchone()[0]
+    con.close()
+
+    assert response.status_code == 200
+    assert b"Pasien sudah terdaftar" in response.data
+    assert visits == 1
+
+
+def test_mengubah_poli_kunjungan_memindahkan_nomor_antrean(client):
+    assert _register_test_patient(client).status_code == 302
+    assert _register_test_patient(
+        client, "RM0000102", "9999010101800102"
+    ).status_code == 302
+    con = sqlite3.connect(client.application.config["DATABASE"])
+    pasien_id, pasien_id_lain = con.execute(
+        """SELECT
+             MAX(CASE WHEN no_rm='RM0000101' THEN id END),
+             MAX(CASE WHEN no_rm='RM0000102' THEN id END)
+           FROM pasien"""
+    ).fetchone()
+    con.close()
+
+    response = client.post("/kunjungan", data={
+        "pasien_id": str(pasien_id),
+        "kode_poli": "UMU",
+        "tanggal": "2026-12-07",
+        "keluhan": "Pemeriksaan",
+    })
+    response = client.post("/kunjungan", data={
+        "pasien_id": str(pasien_id_lain),
+        "kode_poli": "UMU",
+        "tanggal": "2026-12-07",
+        "keluhan": "Pemeriksaan",
+    })
 
     con = sqlite3.connect(client.application.config["DATABASE"])
     visit_id = con.execute(
-        "SELECT MAX(id) FROM kunjungan WHERE pasien_id=?", (pasien_id,)
+        "SELECT MAX(id) FROM kunjungan WHERE pasien_id=?", (pasien_id_lain,)
     ).fetchone()[0]
     con.close()
     response = client.post(f"/kunjungan/{visit_id}/edit", data={
@@ -2175,6 +2314,30 @@ def test_mengubah_poli_kunjungan_memindahkan_nomor_antrean(client):
 
     assert response.status_code == 302
     assert queue == ("GIG", 1)
+
+
+def test_pendaftaran_menampilkan_sisa_kuota_dan_menghitung_otomatis(client):
+    response = client.get("/kunjungan?kode_poli=UMU&tanggal=2026-12-10")
+
+    assert response.status_code == 200
+    assert b"dr. Maya Pratiwi (Fiktif)" in response.data
+    assert b"Sisa kuota 40" in response.data
+
+
+def test_pendaftaran_memberi_notifikasi_jika_tidak_ada_dokter(client):
+    con = sqlite3.connect(client.application.config["DATABASE"])
+    con.execute(
+        "UPDATE jadwal_praktik SET status='Nonaktif' WHERE kode_poli='UMU'"
+    )
+    con.commit()
+    con.close()
+
+    response = client.get("/kunjungan?kode_poli=UMU&tanggal=2026-12-10")
+
+    assert response.status_code == 200
+    assert b'role="alert">Tidak ada dokter tersedia' in response.data
+    assert b'Simpan pendaftaran</button>' in response.data
+    assert b'disabled>Simpan pendaftaran</button>' in response.data
 
 
 def test_kunjungan_menolak_dokter_di_luar_jadwal(client):
@@ -2371,10 +2534,16 @@ def test_admin_dapat_mengedit_jadwal_postgres_dengan_waktu_di_riwayat(
 
 def test_pendaftaran_menolak_kunjungan_ketika_kuota_jadwal_habis(client):
     assert _register_test_patient(client).status_code == 302
+    assert _register_test_patient(
+        client, "RM0000102", "9999010101800102"
+    ).status_code == 302
     con = sqlite3.connect(client.application.config["DATABASE"])
-    pasien_id = con.execute(
-        "SELECT id FROM pasien WHERE no_rm='RM0000101'"
-    ).fetchone()[0]
+    pasien_id, pasien_id_lain = con.execute(
+        """SELECT
+             MAX(CASE WHEN no_rm='RM0000101' THEN id END),
+             MAX(CASE WHEN no_rm='RM0000102' THEN id END)
+           FROM pasien"""
+    ).fetchone()
     con.execute(
         "UPDATE jadwal_praktik SET kuota_pasien=1 WHERE id_nakes=1 AND hari='Senin'"
     )
@@ -2389,7 +2558,7 @@ def test_pendaftaran_menolak_kunjungan_ketika_kuota_jadwal_habis(client):
         "id_nakes": "1",
     })
     second = client.post("/kunjungan", data={
-        "pasien_id": str(pasien_id),
+        "pasien_id": str(pasien_id_lain),
         "kode_poli": "UMU",
         "tanggal": "2026-12-14",
         "keluhan": "Kontrol",
@@ -3698,6 +3867,8 @@ def test_supabase_mode_requires_login(monkeypatch):
     assert b"Email atau username" in login_response.data
     assert b'id="login-password" type="password"' in login_response.data
     assert b'data-password-toggle="login-password"' in login_response.data
+    assert b'type="button" data-password-toggle="login-password"' in login_response.data
+    assert b'aria-controls="login-password"' in login_response.data
     assert b'data-eye-open hidden' in login_response.data
     assert b'data-eye-closed hidden' not in login_response.data
     assert b'data-theme-toggle' in login_response.data
@@ -3706,7 +3877,7 @@ def test_supabase_mode_requires_login(monkeypatch):
     assert b'class="auth-login-hero"' in login_response.data
     assert b'class="auth-login-main"' in login_response.data
     assert b'class="auth-layout"' not in login_response.data
-    assert b"style.css?v=20261220-2" in login_response.data
+    assert b"style.css?v=20261228-3" in login_response.data
     assert b"SELAMAT DATANG DI" in login_response.data
     assert b"SiRaJa-RME</h1>" in login_response.data
     assert b"Sistem Informasi Rawat Jalan" in login_response.data

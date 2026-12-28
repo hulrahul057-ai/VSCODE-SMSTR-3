@@ -3,15 +3,40 @@
 <header class="page-heading">
   <div>
     <h2>Pendaftaran Rawat Jalan</h2>
-    <p>Cari pasien, pilih poli dan jadwal praktik untuk membuat kunjungan.</p>
+    <p>Cari pasien, pilih poli dan tanggal praktik, lalu daftarkan kunjungan.</p>
   </div>
 </header>
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
 {% if not remote_mode or session.get('user_role') == 'clinic_staff' %}
-<div class="appointment-grid">
-  <section class="panel">
-    <h3>Pilih Poli & Tanggal</h3>
-    <form method="get" class="grid" aria-label="Pilih jadwal praktik">
+<section class="panel visit-registration-panel" data-registration-panel>
+  <h3>Detail Kunjungan</h3>
+  <div class="patient-search visit-patient-section" data-patient-search
+       data-search-url="{{ url_for('cari_pasien') }}">
+    <div class="patient-search-heading">
+      <label for="patient-search-input">Cari pasien lama</label>
+      <button type="button" class="button-link" data-dialog-open="add-patient-dialog">
+        + Tambah Pasien Baru
+      </button>
+    </div>
+    <input id="patient-search-input" type="search" autocomplete="off"
+           placeholder="Cari dengan NIK, No. RM, atau nama pasien"
+           aria-controls="patient-search-results" aria-autocomplete="list">
+    <ul class="patient-search-results" id="patient-search-results" role="listbox" hidden></ul>
+    <input type="hidden" name="pasien_id" value="{{ selected_patient.id if selected_patient else '' }}"
+           data-selected-patient-id>
+    <div class="selected-patient" data-selected-patient {% if not selected_patient %}hidden{% endif %}>
+      {% if selected_patient %}
+      <strong>{{ selected_patient.nama }}</strong>
+      <span>No. RM {{ selected_patient.no_rm }} · NIK {{ selected_patient.nik }}</span>
+      {% endif %}
+      <button type="button" class="button-secondary" data-clear-patient>Ganti pasien</button>
+    </div>
+    <p class="context-note" data-patient-search-status aria-live="polite">
+      {% if selected_patient %}Pasien terpilih untuk kunjungan ini.{% else %}Pilih pasien dari hasil pencarian untuk melanjutkan.{% endif %}
+    </p>
+  </div>
+
+  <form method="get" class="visit-schedule-fields" aria-label="Pilih jadwal praktik" id="schedule-filter">
       <label>Poli
         <select name="kode_poli" required>
           {% for item in poli %}
@@ -24,68 +49,85 @@
       <label>Tanggal kunjungan
         <input type="date" name="tanggal" value="{{ selected_tanggal }}" required>
       </label>
-      <div class="actions">
-        <button type="submit" class="secondary">Periksa ketersediaan dokter</button>
-        <a class="button secondary" href="{{ url_for('admin_schedules') }}">Lihat semua jadwal</a>
+      <div class="visit-schedule-meta">
+        <p class="context-note">Dokter dan kuota diperbarui otomatis saat poli atau tanggal berubah.</p>
+        <a class="button secondary" href="{{ url_for('admin_schedules') }}">Lihat jadwal dokter</a>
       </div>
-    </form>
-  </section>
-  <section class="panel">
-    <h3>Detail Kunjungan</h3>
-    <form method="post" class="grid">
-      {% if remote_mode %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
-      <input type="hidden" name="kode_poli" value="{{ selected_poli }}">
-      <input type="hidden" name="tanggal" value="{{ selected_tanggal }}">
-      <label>Pasien
-        <select name="pasien_id" required>
-          {% for p in pasien %}<option value="{{ p.id }}">{{ p.no_rm }} - {{ p.nama }}</option>{% endfor %}
-          {% if not pasien %}<option value="">Belum ada pasien terdaftar</option>{% endif %}
-        </select>
-        {% if not pasien %}<span class="context-note">Tambahkan pasien baru pada menu Data Pasien terlebih dahulu.</span>{% endif %}
-      </label>
-      <div class="full-span">
-        <strong>Dokter ditentukan otomatis</strong>
-        {% if doctors %}
-        <p class="context-note">Dokter akan dipilih dari jadwal poli pada tanggal tersebut berdasarkan ketersediaan kuota.</p>
-        <ul class="schedule-doctor-list">
-          {% for doctor in doctors %}
-          <li>
-            <strong>{{ doctor.nama }}</strong> · {{ doctor.jam_praktik }}
-            {% if doctor.no_str %} · No. STR {{ doctor.no_str }}{% endif %}
-            · Sisa kuota {{ doctor.sisa_kuota }}
-          </li>
-          {% endfor %}
-        </ul>
-        {% else %}
-        <span class="context-note">Periksa jadwal yang terdaftar atau hubungi Admin untuk menambahkan jadwal praktik.</span>
-        {% endif %}
+  </form>
+
+  <div class="doctor-availability" aria-live="polite">
+    <strong>Dokter ditentukan otomatis</strong>
+    {% if doctor %}
+    <div class="doctor-availability-card">
+      <strong>{{ doctor.nama }}</strong>
+      <span>Jam praktik {{ doctor.jam_praktik }}</span>
+      <span>No. STR {{ doctor.no_str or 'Tidak tersedia' }}</span>
+      <span>Sisa kuota {{ doctor.sisa_kuota }}</span>
+    </div>
+    {% else %}
+    <p class="notice error" role="alert">Tidak ada dokter tersedia untuk poli dan tanggal ini. Periksa jadwal praktik atau kuota.</p>
+    {% endif %}
+  </div>
+
+  <form method="post" class="visit-registration-form" id="visit-registration-form"
+        data-doctor-available="{{ 'true' if doctor else 'false' }}">
+    {% if remote_mode %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
+    <input type="hidden" name="action" value="register_visit">
+    <input type="hidden" name="kode_poli" value="{{ selected_poli }}">
+    <input type="hidden" name="tanggal" value="{{ selected_tanggal }}">
+    <input type="hidden" name="pasien_id" value="{{ selected_patient.id if selected_patient else '' }}"
+           data-selected-patient-id>
+    <label>Keluhan utama *
+      <input name="keluhan" placeholder="Tuliskan keluhan pasien" required>
+    </label>
+    <div class="actions">
+      <button type="submit" {% if not doctor or not selected_patient %}disabled{% endif %}>Simpan pendaftaran</button>
+    </div>
+  </form>
+</section>
+<dialog class="user-dialog patient-dialog" id="add-patient-dialog"
+        aria-labelledby="add-patient-title"
+        data-open-on-load="{{ 'true' if show_patient_dialog else 'false' }}">
+  <form method="post" class="user-dialog-form" action="{{ url_for('kunjungan') }}">
+    {% if remote_mode %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
+    <input type="hidden" name="action" value="create_patient">
+    <input type="hidden" name="kode_poli" value="{{ selected_poli }}">
+    <input type="hidden" name="tanggal" value="{{ selected_tanggal }}">
+    <div class="user-dialog-heading">
+      <div>
+        <p class="eyebrow">PENDAFTARAN PASIEN</p>
+        <h3 id="add-patient-title">Tambah Pasien Baru</h3>
       </div>
-      <label class="full-span">Keluhan utama <input name="keluhan" placeholder="Tuliskan keluhan pasien" required></label>
-      <div class="actions"><button type="submit" {% if not doctors or not pasien %}disabled{% endif %}>Simpan pendaftaran</button></div>
-    </form>
-  </section>
-</div>
+      <button type="button" class="dialog-close" data-dialog-close aria-label="Tutup">×</button>
+    </div>
+    <div class="user-form-grid">
+      {% with form_data=patient_form_data, submit_label="Simpan Pasien", cancel_url=None, modal_mode=true %}
+        {% include "_form_pasien.html" %}
+      {% endwith %}
+    </div>
+  </form>
+</dialog>
 {% else %}
 <p class="context-note">Mode dokter hanya menampilkan kunjungan yang ditugaskan.</p>
 {% endif %}
 <section class="panel table-panel">
-<h3>Daftar kunjungan</h3>
-<div class="table-wrap" role="region" aria-label="Daftar kunjungan" tabindex="0">
-<table>
-  <thead><tr><th>No. Kunjungan</th><th>No. Antrean</th><th>No. Rekam Medis</th><th>Nama pasien</th><th>Poli</th><th>Tanggal</th><th>Status</th></tr></thead>
-  <tbody>
-  {% for r in rows %}
-  <tr>
-    <td>{{ r.id }}</td>
-    <td>{% if r.nomor_antrean %}{{ r.kode_poli }}-{{ "%03d"|format(r.nomor_antrean) }}{% else %}—{% endif %}</td>
-    <td>{{ r.no_rm }}</td><td>{{ r.nama }}</td><td>{{ r.nama_poli or r.kode_poli }} ({{ r.kode_poli }})</td>
-    <td>{{ r.tanggal }}</td><td>{{ r.status|visit_status }}</td>
-  </tr>
-  {% else %}
-  <tr><td colspan="7">Belum ada kunjungan tercatat.</td></tr>
-  {% endfor %}
-  </tbody>
-</table>
-</div>
+  <h3>Daftar kunjungan</h3>
+  <div class="table-wrap" role="region" aria-label="Daftar kunjungan" tabindex="0">
+    <table>
+      <thead><tr><th>No. Kunjungan</th><th>No. Antrean</th><th>No. Rekam Medis</th><th>Nama pasien</th><th>Poli</th><th>Tanggal</th><th>Status</th></tr></thead>
+      <tbody>
+      {% for r in rows %}
+        <tr>
+          <td>{{ r.id }}</td>
+          <td>{% if r.nomor_antrean %}{{ r.kode_poli }}-{{ "%03d"|format(r.nomor_antrean) }}{% else %}—{% endif %}</td>
+          <td>{{ r.no_rm }}</td><td>{{ r.nama }}</td><td>{{ r.nama_poli or r.kode_poli }} ({{ r.kode_poli }})</td>
+          <td>{{ r.tanggal }}</td><td>{{ r.status|visit_status }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="7">Belum ada kunjungan tercatat.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
 </section>
 {% endblock %}

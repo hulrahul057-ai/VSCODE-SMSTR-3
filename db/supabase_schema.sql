@@ -183,11 +183,13 @@ create table if not exists latihan.pasien (
   no_rm text not null unique,
   nik text unique check (nik is null or nik ~ '^[0-9]{16}$'),
   nama text not null,
+  tempat_lahir text not null default '',
   tanggal_lahir date,
   jenis_kelamin text,
   cara_bayar text check (cara_bayar is null or cara_bayar in ('UMUM', 'BPJS')),
   no_bpjs text check (no_bpjs is null or no_bpjs ~ '^[0-9]{13}$'),
   alamat text,
+  no_telepon text not null default '',
   allergy_type text not null default 'unknown',
   allergy_details text not null default '',
   disease_history_status text not null default 'unknown',
@@ -216,6 +218,8 @@ create table if not exists latihan.pasien (
 );
 
 alter table latihan.pasien
+  add column if not exists tempat_lahir text not null default '',
+  add column if not exists no_telepon text not null default '',
   add column if not exists allergy_type text not null default 'unknown',
   add column if not exists allergy_details text not null default '',
   add column if not exists disease_history_status text not null default 'unknown',

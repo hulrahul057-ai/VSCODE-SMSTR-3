@@ -50,17 +50,24 @@
     if (!passwordInput) return;
     const openEye = button.querySelectorAll('[data-eye-open]');
     const closedEye = button.querySelectorAll('[data-eye-closed]');
-    button.addEventListener('click', () => {
-      const showPassword = passwordInput.type === 'password';
-      passwordInput.type = showPassword ? 'text' : 'password';
-      button.setAttribute('aria-pressed', String(showPassword));
+    const updateVisibility = (isVisible) => {
+      passwordInput.type = isVisible ? 'text' : 'password';
+      button.setAttribute('aria-pressed', String(isVisible));
       button.setAttribute(
         'aria-label',
-        showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi',
+        isVisible ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi',
       );
-      openEye.forEach((iconPart) => { iconPart.hidden = !showPassword; });
-      closedEye.forEach((iconPart) => { iconPart.hidden = showPassword; });
-      passwordInput.focus();
+      openEye.forEach((iconPart) => { iconPart.hidden = !isVisible; });
+      closedEye.forEach((iconPart) => { iconPart.hidden = isVisible; });
+    };
+    updateVisibility(passwordInput.type === 'text');
+    button.addEventListener('pointerdown', (event) => {
+      if (event.isPrimary && event.button === 0) event.preventDefault();
+    });
+    button.addEventListener('click', (event) => {
+      const showPassword = passwordInput.type === 'password';
+      updateVisibility(showPassword);
+      if (event.detail === 0) passwordInput.focus({ preventScroll: true });
     });
   });
 
@@ -68,10 +75,12 @@
   const bpjsField = document.querySelector('[name="bpjs"]');
   if (caraBayar && bpjsField) {
     const wrapper = bpjsField.closest('label');
+    const requiredMarker = wrapper.querySelector('[data-bpjs-required]');
     const sinkronBPJS = () => {
       const aktif = caraBayar.value === 'BPJS';
       wrapper.classList.toggle('hidden', !aktif);
       bpjsField.required = aktif;
+      if (requiredMarker) requiredMarker.hidden = !aktif;
     };
     caraBayar.addEventListener('change', sinkronBPJS);
     sinkronBPJS();
@@ -296,6 +305,164 @@
   document.querySelectorAll('.user-dialog').forEach((dialog) => {
     dialog.addEventListener('click', (event) => {
       if (event.target === dialog) dialog.close();
+    });
+  });
+
+  const scheduleFilter = document.getElementById('schedule-filter');
+  if (scheduleFilter) {
+    scheduleFilter.querySelectorAll('[name="kode_poli"], [name="tanggal"]').forEach((field) => {
+      field.addEventListener('change', () => {
+        if (scheduleFilter.requestSubmit) scheduleFilter.requestSubmit();
+        else scheduleFilter.submit();
+      });
+    });
+  }
+
+  const patientSearch = document.querySelector('[data-patient-search]');
+  if (patientSearch) {
+    const searchInput = patientSearch.querySelector('#patient-search-input');
+    const results = patientSearch.querySelector('#patient-search-results');
+    const selectedId = patientSearch.querySelector('[data-selected-patient-id]');
+    const selectedPatient = patientSearch.querySelector('[data-selected-patient]');
+    const status = patientSearch.querySelector('[data-patient-search-status]');
+    const visitForm = document.getElementById('visit-registration-form');
+    const visitPatientId = visitForm.querySelector('[name="pasien_id"]');
+    let searchTimer;
+    let activeSearch;
+
+    const clearSelection = () => {
+      selectedId.value = '';
+      visitPatientId.value = '';
+      selectedPatient.hidden = true;
+      selectedPatient.querySelectorAll('strong, span').forEach((node) => node.remove());
+      const submit = visitForm.querySelector('button[type="submit"]');
+      if (submit) submit.disabled = true;
+    };
+
+    const choosePatient = (patient) => {
+      selectedId.value = String(patient.id);
+      visitPatientId.value = String(patient.id);
+      selectedPatient.replaceChildren();
+      const name = document.createElement('strong');
+      name.textContent = patient.nama;
+      const identity = document.createElement('span');
+      identity.textContent = `No. RM ${patient.no_rm} · NIK ${patient.nik || '—'}`;
+      const changeButton = document.createElement('button');
+      changeButton.type = 'button';
+      changeButton.className = 'button-secondary';
+      changeButton.dataset.clearPatient = '';
+      changeButton.textContent = 'Ganti pasien';
+      selectedPatient.append(name, identity, changeButton);
+      selectedPatient.hidden = false;
+      results.hidden = true;
+      results.replaceChildren();
+      searchInput.value = '';
+      status.textContent = 'Pasien terpilih untuk kunjungan ini.';
+      const submit = visitForm.querySelector('button[type="submit"]');
+      if (submit && visitForm.dataset.doctorAvailable === 'true') {
+        submit.disabled = false;
+      }
+    };
+
+    searchInput.addEventListener('input', () => {
+      clearSelection();
+      results.replaceChildren();
+      const query = searchInput.value.trim();
+      if (query.length < 2) {
+        results.hidden = true;
+        status.textContent = 'Ketik minimal 2 karakter untuk mencari pasien.';
+        return;
+      }
+      status.textContent = 'Mencari pasien...';
+      window.clearTimeout(searchTimer);
+      if (activeSearch) activeSearch.abort();
+      searchTimer = window.setTimeout(async () => {
+        activeSearch = new AbortController();
+        try {
+          const url = new URL(patientSearch.dataset.searchUrl, window.location.origin);
+          url.searchParams.set('q', query);
+          const response = await fetch(url, {
+            headers: { Accept: 'application/json' },
+            signal: activeSearch.signal,
+          });
+          if (!response.ok) throw new Error('Pencarian pasien tidak tersedia.');
+          const payload = await response.json();
+          results.replaceChildren();
+          if (payload.results.length === 0) {
+            const empty = document.createElement('li');
+            empty.className = 'patient-search-empty';
+            empty.textContent = 'Pasien tidak ditemukan.';
+            results.append(empty);
+          } else {
+            payload.results.forEach((patient) => {
+              const item = document.createElement('li');
+              const option = document.createElement('button');
+              option.type = 'button';
+              option.setAttribute('role', 'option');
+              option.dataset.patientId = patient.id;
+              option.dataset.patientRm = patient.no_rm;
+              option.dataset.patientNik = patient.nik || '';
+              option.dataset.patientName = patient.nama;
+              const name = document.createElement('strong');
+              name.textContent = patient.nama;
+              const details = document.createElement('span');
+              details.textContent = `No. RM ${patient.no_rm} · NIK ${patient.nik || '—'}`;
+              option.append(name, details);
+              item.append(option);
+              results.append(item);
+            });
+          }
+          results.hidden = false;
+          status.textContent = `${payload.results.length} hasil pencarian.`;
+        } catch (error) {
+          if (error.name === 'AbortError') return;
+          results.hidden = true;
+          status.textContent = error.message || 'Pencarian pasien gagal.';
+        }
+      }, 250);
+    });
+
+    results.addEventListener('click', (event) => {
+      const option = event.target.closest('[data-patient-id]');
+      if (!option) return;
+      choosePatient({
+        id: option.dataset.patientId,
+        no_rm: option.dataset.patientRm,
+        nik: option.dataset.patientNik,
+        nama: option.dataset.patientName,
+      });
+    });
+
+    selectedPatient.addEventListener('click', (event) => {
+      if (!event.target.closest('[data-clear-patient]')) return;
+      clearSelection();
+      selectedPatient.hidden = true;
+      status.textContent = 'Pilih pasien dari hasil pencarian untuk melanjutkan.';
+      searchInput.focus();
+    });
+
+    visitForm.addEventListener('submit', (event) => {
+      if (!selectedId.value) {
+        event.preventDefault();
+        status.textContent = 'Pilih pasien sebelum menyimpan pendaftaran.';
+        searchInput.focus();
+        return;
+      }
+      const submit = visitForm.querySelector('button[type="submit"]');
+      if (submit) {
+        submit.disabled = true;
+        submit.textContent = 'Menyimpan...';
+      }
+    });
+  }
+
+  document.querySelectorAll('.patient-dialog form').forEach((form) => {
+    form.addEventListener('submit', () => {
+      const submit = form.querySelector('button[type="submit"]');
+      if (submit) {
+        submit.disabled = true;
+        submit.textContent = 'Menyimpan...';
+      }
     });
   });
 

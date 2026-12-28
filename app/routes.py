@@ -1003,10 +1003,12 @@ def register_routes(app):
             "nik": form.get("nik", "").strip(),
             "bpjs": form.get("bpjs", "").strip(),
             "nama": form.get("nama", "").strip(),
+            "tempat_lahir": form.get("tempat_lahir", "").strip(),
             "tanggal_lahir": form.get("tanggal_lahir", "").strip(),
             "jenis_kelamin": form.get("jenis_kelamin", "").strip(),
             "cara_bayar": form.get("cara_bayar", "").strip(),
             "alamat": form.get("alamat", "").strip(),
+            "no_telepon": form.get("no_telepon", "").strip(),
         }
 
     def patient_health_history_values(form):
@@ -1038,7 +1040,9 @@ def register_routes(app):
             data["disease_history_details"] = ""
         return None
 
-    def validate_patient_form(data, con, current_patient_id=None):
+    def validate_patient_form(
+        data, con, current_patient_id=None, require_contact_fields=False
+    ):
         if not validate_nik(data["nik"]):
             return "NIK wajib 16 digit angka."
         if current_patient_id is None:
@@ -1060,10 +1064,32 @@ def register_routes(app):
             return "Pasien BPJS wajib memiliki nomor BPJS."
         if not all((data["nama"], data["jenis_kelamin"], data["alamat"])):
             return "Nama, jenis kelamin, dan alamat wajib diisi."
+        if require_contact_fields and not all((
+            data["tempat_lahir"], data["no_telepon"],
+        )):
+            return "Tempat lahir dan nomor telepon wajib diisi."
+        if len(data["no_telepon"]) > 24:
+            return "Nomor telepon maksimal 24 karakter."
         error = validate_tanggal_lahir(data["tanggal_lahir"])
         if error:
             return error
         return None
+
+    def create_patient_record(data, con):
+        patient_id, no_rm = next_patient_identity(con)
+        con.execute(
+            """INSERT INTO pasien
+               (id, no_rm, nik, nama, tempat_lahir, tanggal_lahir,
+                jenis_kelamin, cara_bayar, no_bpjs, alamat, no_telepon)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                patient_id, no_rm, data["nik"], data["nama"],
+                data["tempat_lahir"], data["tanggal_lahir"],
+                data["jenis_kelamin"], data["cara_bayar"],
+                data["bpjs"] or None, data["alamat"], data["no_telepon"],
+            ),
+        )
+        return patient_id, no_rm
 
     @app.route("/")
     def dashboard():
@@ -2203,18 +2229,7 @@ def register_routes(app):
             error = validate_patient_form(data, con)
             if not error:
                 try:
-                    patient_id, no_rm = next_patient_identity(con)
-                    con.execute(
-                        """INSERT INTO pasien
-                        (id, no_rm, nik, nama, tanggal_lahir, jenis_kelamin, cara_bayar,
-                         no_bpjs, alamat)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                        (
-                            patient_id, no_rm, data["nik"], data["nama"],
-                            data["tanggal_lahir"], data["jenis_kelamin"],
-                            data["cara_bayar"], data["bpjs"] or None, data["alamat"],
-                        ),
-                    )
+                    patient_id, no_rm = create_patient_record(data, con)
                     con.commit()
                     con.close()
                     flash(
@@ -2226,43 +2241,19 @@ def register_routes(app):
                     con.rollback()
                     app.logger.exception("Gagal menyimpan pasien baru")
                     error = "Pasien tidak dapat disimpan. Periksa koneksi database, No. RM, NIK, atau akses akun."
-        cari = request.args.get("q", "").strip()
-        patient_list_query = """SELECT p.id, p.no_rm, p.nama, p.tanggal_lahir,
-                                       p.jenis_kelamin, p.cara_bayar,
-                                       latest_visit.tanggal AS tanggal_kunjungan_terakhir
-                                FROM pasien p
-                                LEFT JOIN (
-                                    SELECT pasien_id, MAX(tanggal) AS tanggal
-                                    FROM kunjungan
-                                    GROUP BY pasien_id
-                                ) latest_visit ON latest_visit.pasien_id=p.id
-                                WHERE """
-        if cari:
-            search_operator = "ILIKE" if app.config["REMOTE_MODE"] else "LIKE"
-            rows = con.execute(
-                patient_list_query + """(p.no_rm """ + search_operator + """ ?
-                     OR p.nik """ + search_operator + """ ?
-                     OR p.nama """ + search_operator + """ ?)
-                   """ + patient_scope + """
-                   ORDER BY p.id DESC""",
-                (f"%{cari}%", f"%{cari}%", f"%{cari}%", *patient_scope_parameters),
-            ).fetchall()
-        else:
-            rows = con.execute(
-                patient_list_query + "1=1" + patient_scope + """
-                   ORDER BY p.id DESC""",
-                patient_scope_parameters,
-            ).fetchall()
+        rows = con.execute(
+            """SELECT p.id, p.no_rm, p.nik, p.nama, p.tanggal_lahir,
+                      p.jenis_kelamin, p.tempat_lahir, p.alamat, p.no_telepon
+               FROM pasien p
+               WHERE 1=1""" + patient_scope + """
+               ORDER BY p.id DESC""",
+            patient_scope_parameters,
+        ).fetchall()
         con.close()
-        form_data = request.form if request.method == "POST" else {}
         return render_template(
             "pasien.html",
             rows=rows,
             error=error,
-            cari=cari,
-            form_data=form_data,
-            submit_label="Simpan pasien",
-            cancel_url=None,
         )
 
     @app.route("/pasien/<int:pasien_id>/riwayat")
@@ -2724,14 +2715,16 @@ def register_routes(app):
                 try:
                     con.execute(
                         """UPDATE pasien
-                           SET nik=?, nama=?, tanggal_lahir=?,
-                               jenis_kelamin=?, cara_bayar=?, no_bpjs=?, alamat=?
+                           SET nik=?, nama=?, tempat_lahir=?, tanggal_lahir=?,
+                               jenis_kelamin=?, cara_bayar=?, no_bpjs=?, alamat=?,
+                               no_telepon=?
                            WHERE id=?""",
                         (
                             data["nik"], data["nama"],
-                            data["tanggal_lahir"], data["jenis_kelamin"],
+                            data["tempat_lahir"], data["tanggal_lahir"],
+                            data["jenis_kelamin"],
                             data["cara_bayar"], data["bpjs"] or None,
-                            data["alamat"], pasien_id,
+                            data["alamat"], data["no_telepon"], pasien_id,
                         ),
                     )
                     con.commit()
@@ -2882,6 +2875,32 @@ def register_routes(app):
             con.close()
         return redirect(url_for("pasien"))
 
+    @app.route("/api/pasien/cari", methods=["GET"])
+    def cari_pasien():
+        require_exact_remote_role("clinic_staff")
+        query = request.args.get("q", "").strip()
+        if len(query) < 2:
+            return jsonify(results=[])
+        try:
+            con = open_db(autocommit=True)
+            try:
+                operator = "ILIKE" if app.config["REMOTE_MODE"] else "LIKE"
+                rows = con.execute(
+                    f"""SELECT id, no_rm, nik, nama
+                        FROM pasien
+                        WHERE no_rm {operator} ? OR nik {operator} ? OR nama {operator} ?
+                        ORDER BY nama
+                        LIMIT 10""",
+                    (f"%{query}%", f"%{query}%", f"%{query}%"),
+                ).fetchall()
+                results = [dict(row) for row in rows]
+            finally:
+                con.close()
+            return jsonify(results=results)
+        except Exception:
+            app.logger.exception("Pencarian pasien gagal")
+            return jsonify(error="Pencarian pasien tidak dapat dilakukan."), 503
+
     @app.route("/kunjungan", methods=["GET", "POST"])
     def kunjungan():
         require_exact_remote_role("clinic_staff")
@@ -2996,7 +3015,46 @@ def register_routes(app):
                 })
             return candidates
 
-        if request.method == "POST":
+        def select_doctor(candidates):
+            return min(
+                candidates,
+                key=lambda item: (
+                    item["terpakai"] / item["kuota"],
+                    item["jam_praktik"],
+                    item["nama"].casefold(),
+                    item["id_jadwal"],
+                ),
+                default=None,
+            )
+
+        show_patient_dialog = False
+        if request.method == "POST" and request.form.get("action") == "create_patient":
+            data = patient_form_values(request.form)
+            error = validate_patient_form(
+                data, con, require_contact_fields=True
+            )
+            show_patient_dialog = True
+            if not error:
+                try:
+                    patient_id, no_rm = create_patient_record(data, con)
+                    con.commit()
+                    con.close()
+                    flash(f"Pasien berhasil disimpan. No. RM: {no_rm}", "success")
+                    return redirect(url_for(
+                        "kunjungan", kode_poli=selected_poli,
+                        tanggal=selected_tanggal, pasien_id=patient_id,
+                    ))
+                except Exception:
+                    con.rollback()
+                    app.logger.exception("Gagal menyimpan pasien dari pendaftaran")
+                    duplicate = con.execute(
+                        "SELECT 1 FROM pasien WHERE nik=?", (data["nik"],)
+                    ).fetchone()
+                    error = (
+                        "NIK sudah terdaftar." if duplicate else
+                        "Pasien tidak dapat disimpan. Periksa koneksi database, No. RM, atau akses akun."
+                    )
+        elif request.method == "POST":
             try:
                 pasien_id = int(request.form["pasien_id"])
                 tanggal = date.fromisoformat(request.form["tanggal"])
@@ -3015,59 +3073,60 @@ def register_routes(app):
                     error = "Keluhan utama wajib diisi."
                 else:
                     queue_number = next_queue_number(con, tanggal, selected_poli)
-                    candidates = available_doctors(selected_poli, tanggal)
-                    doctor = min(
-                        candidates,
-                        key=lambda item: (
-                            item["terpakai"] / item["kuota"],
-                            item["jam_praktik"],
-                            item["nama"].casefold(),
-                            item["id_jadwal"],
-                        ),
-                        default=None,
-                    )
-                    if not doctor:
-                        error = (
-                            "Kuota penuh atau dokter tidak memiliki jadwal "
-                            "tersedia pada poli dan tanggal tersebut."
-                        )
+                    duplicate_visit = con.execute(
+                        """SELECT 1 FROM kunjungan
+                           WHERE pasien_id=? AND kode_poli=? AND tanggal=?
+                           LIMIT 1""",
+                        (pasien_id, selected_poli, tanggal.isoformat()),
+                    ).fetchone()
+                    if duplicate_visit:
+                        error = "Pasien sudah terdaftar pada poli ini untuk tanggal tersebut."
                     else:
-                        cursor = con.execute(
-                            """INSERT INTO kunjungan
-                            (pasien_id, kode_poli, tanggal, keluhan, doctor_name,
-                             id_nakes, id_jadwal, nomor_antrean)
-                            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                            RETURNING id""",
-                            (
-                                pasien_id, selected_poli, tanggal.isoformat(), keluhan,
-                                doctor["nama"], doctor["id_nakes"],
-                                doctor["id_jadwal"], queue_number,
-                            ),
-                        )
-                        visit_id = cursor.fetchone()["id"]
-                        store_fhir_resource(con, "Encounter", {
-                            "resourceType": "Encounter",
-                            "id": f"E-{visit_id:04d}",
-                            "status": "planned",
-                            "class": {"code": "AMB", "display": "ambulatory"},
-                            "subject": {"reference": f"Patient/{pasien_id}"},
-                            "period": {"start": tanggal.isoformat()},
-                            "participant": [{
-                                "individual": {
-                                    "reference": f"Practitioner/{doctor['id_nakes']}"
-                                }
-                            }],
-                        })
-                        con.commit()
-                        flash(
-                            f"Pendaftaran berhasil dengan dokter {doctor['nama']}. "
-                            f"Nomor antrean: {selected_poli}-{queue_number:03d}.",
-                            "success",
-                        )
-                        con.close()
-                        return redirect(url_for(
-                            "kunjungan", kode_poli=selected_poli, tanggal=selected_tanggal,
-                        ))
+                        candidates = available_doctors(selected_poli, tanggal)
+                        doctor = select_doctor(candidates)
+                        if not doctor:
+                            error = (
+                                "Kuota penuh atau tidak ada dokter yang memiliki "
+                                "jadwal tersedia pada poli dan tanggal tersebut."
+                            )
+                        else:
+                            cursor = con.execute(
+                                """INSERT INTO kunjungan
+                                (pasien_id, kode_poli, tanggal, keluhan, doctor_name,
+                                 id_nakes, id_jadwal, nomor_antrean)
+                                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                                RETURNING id""",
+                                (
+                                    pasien_id, selected_poli, tanggal.isoformat(), keluhan,
+                                    doctor["nama"], doctor["id_nakes"],
+                                    doctor["id_jadwal"], queue_number,
+                                ),
+                            )
+                            visit_id = cursor.fetchone()["id"]
+                            store_fhir_resource(con, "Encounter", {
+                                "resourceType": "Encounter",
+                                "id": f"E-{visit_id:04d}",
+                                "status": "planned",
+                                "class": {"code": "AMB", "display": "ambulatory"},
+                                "subject": {"reference": f"Patient/{pasien_id}"},
+                                "period": {"start": tanggal.isoformat()},
+                                "participant": [{
+                                    "individual": {
+                                        "reference": f"Practitioner/{doctor['id_nakes']}"
+                                    }
+                                }],
+                            })
+                            con.commit()
+                            flash(
+                                f"Pendaftaran berhasil dengan dokter {doctor['nama']}. "
+                                f"Nomor antrean: {selected_poli}-{queue_number:03d}.",
+                                "success",
+                            )
+                            con.close()
+                            return redirect(url_for(
+                                "kunjungan", kode_poli=selected_poli,
+                                tanggal=selected_tanggal,
+                            ))
             except (KeyError, TypeError, ValueError):
                 error = "Data kunjungan tidak valid."
             except Exception as exc:
@@ -3084,8 +3143,16 @@ def register_routes(app):
                     kode_poli=request.form.get("kode_poli", ""),
                     tanggal=request.form.get("tanggal", date.today().isoformat()),
                 ))
-        pasien_rows = con.execute("SELECT id, no_rm, nama FROM pasien ORDER BY nama").fetchall()
+        selected_patient_id = request.values.get("pasien_id", type=int)
+        selected_patient = (
+            con.execute(
+                "SELECT id, no_rm, nik, nama FROM pasien WHERE id=?",
+                (selected_patient_id,),
+            ).fetchone()
+            if selected_patient_id else None
+        )
         doctors = available_doctors(selected_poli, selected_date) if selected_poli else []
+        selected_doctor = select_doctor(doctors)
         kunjungan_rows = con.execute(
             """SELECT k.id, k.kode_poli, k.nomor_antrean, k.tanggal, k.status,
                       p.no_rm, p.nama, pl.nama_poli
@@ -3095,8 +3162,14 @@ def register_routes(app):
         ).fetchall()
         con.close()
         return render_template(
-            "kunjungan.html", pasien=pasien_rows, rows=kunjungan_rows, error=error,
-            poli=poli_rows, doctors=doctors, selected_poli=selected_poli,
+            "kunjungan.html", rows=kunjungan_rows, error=error,
+            poli=poli_rows, doctor=selected_doctor, selected_patient=selected_patient,
+            patient_form_data=request.form if show_patient_dialog else {},
+            show_patient_dialog=show_patient_dialog,
+            pasien_id=selected_patient_id,
+            poli_codes=poli_codes,
+            doctors=doctors,
+            selected_poli=selected_poli,
             selected_tanggal=selected_tanggal,
         )
 

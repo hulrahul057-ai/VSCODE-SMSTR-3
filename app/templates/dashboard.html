@@ -11,7 +11,6 @@
     <a class="button-link" href="{{ url_for('pemeriksaan') }}">Mulai Pemeriksaan</a>
     <a class="button-link button-link-secondary" href="{{ url_for('resep') }}">Buat Resep</a>
     {% else %}
-    <a class="button-link button-link-secondary" href="{{ url_for('pasien') }}">Tambah Pasien</a>
     <a class="button-link" href="{{ url_for('kunjungan') }}">Pendaftaran Baru</a>
     {% endif %}
   </div>
