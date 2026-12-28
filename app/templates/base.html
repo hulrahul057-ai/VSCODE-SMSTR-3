@@ -28,7 +28,7 @@
   <link rel="preload" as="image" href="{{ url_for('static', filename='si-raja-login-hd.webp', v=config['STATIC_IMAGE_VERSION']) }}"
         media="(min-width: 701px)" type="image/webp" fetchpriority="high">
   {% endif %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='20261228-3') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='20261228-4') }}">
 </head>
 <body class="{% if request.endpoint in ('login', 'forgot_password') %}auth-page{% if request.endpoint == 'login' %} auth-login-page{% endif %}{% else %}app-shell{% endif %}">
   <a class="skip-link" href="#main-content">Lewati ke konten utama</a>
@@ -105,7 +105,7 @@
           <span>Sinkronisasi SATUSEHAT</span>
         </a>
         {% endif %}
-        {% if not session.get('user_role') or session.get('user_role') in ('clinic_staff', 'doctor', 'nutritionist', 'nurse', 'medical_records') %}
+        {% if not session.get('user_role') or session.get('user_role') in ('admin', 'clinic_staff', 'doctor', 'nutritionist', 'nurse', 'medical_records') %}
         <a class="{% if request.endpoint == 'pasien' %}active{% endif %}" href="{{ url_for('pasien') }}" {% if request.endpoint == 'pasien' %}aria-current="page"{% endif %}>
           <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3.5 19c.5-3 2.4-4.5 5.5-4.5s5 1.5 5.5 4.5M18 8v6m-3-3h6"/></svg>
           <span>{% if session.get('user_role') in ('doctor', 'medical_records') %}Rekam Medis{% else %}Data Pasien{% endif %}</span>

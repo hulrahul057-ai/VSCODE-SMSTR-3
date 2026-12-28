@@ -5053,6 +5053,8 @@ def test_admin_mendapatkan_dashboard_dan_dapat_membuka_modul_lain(monkeypatch):
                     "billed_total": 300,
                     "paid_total": 200,
                 }])
+            if "FROM pasien p" in query:
+                return _FakeResult([])
             return _FakeResult([{"total": 4}])
 
         def close(self):
@@ -5061,11 +5063,15 @@ def test_admin_mendapatkan_dashboard_dan_dapat_membuka_modul_lain(monkeypatch):
     monkeypatch.setattr(app.routes, "get_db", lambda *args: FakeConnection())
 
     dashboard = client.get("/", base_url="https://localhost")
+    patient_page = client.get("/pasien", base_url="https://localhost")
     audit = client.get("/audit", base_url="https://localhost")
     billing_page = client.get("/billing", base_url="https://localhost")
 
     assert dashboard.status_code == 200
     assert b"Dashboard Admin" in dashboard.data
+    assert b'href="/pasien"' in dashboard.data
+    assert patient_page.status_code == 200
+    assert b"Data pasien terdaftar" in patient_page.data
     assert b'data-theme-toggle' in dashboard.data
     environment_position = dashboard.data.index(b'class="environment-badge"')
     theme_position = dashboard.data.index(b'data-theme-toggle')

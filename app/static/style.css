@@ -6139,3 +6139,11 @@ body.auth-login-page .auth-login-main .login-panel .password-toggle:focus-visibl
   .satusehat-config-form { width: 100%; }
   .satusehat-status { align-self: flex-start; }
 }
+
+html:not([data-theme="dark"]) {
+  --color-teal: #226B5A;
+  --primary: var(--color-teal);
+  --muted: #465A55;
+  --stat-icon-color: #153C3A;
+  --stat-icon-accent: #153C3A;
+}
