@@ -142,6 +142,12 @@ def _auth_request(app, path, method="GET", body=None, access_token=None, api_key
         ) as response:
             payload = response.content
             if response.status_code >= 400:
+                if response.status_code not in {400, 401}:
+                    app.logger.warning(
+                        "Supabase Auth returned HTTP %s for %s",
+                        response.status_code,
+                        path.split("?", 1)[0],
+                    )
                 try:
                     error_payload = json.loads(payload)
                 except json.JSONDecodeError:
@@ -157,8 +163,17 @@ def _auth_request(app, path, method="GET", body=None, access_token=None, api_key
             try:
                 return json.loads(payload)
             except json.JSONDecodeError as exc:
+                app.logger.warning(
+                    "Supabase Auth returned invalid JSON for %s",
+                    path.split("?", 1)[0],
+                )
                 raise SupabaseAuthError("Respons autentikasi tidak valid.", 502) from exc
     except requests.RequestException as exc:
+        app.logger.warning(
+            "Supabase Auth transport failed for %s (%s)",
+            path.split("?", 1)[0],
+            type(exc).__name__,
+        )
         raise SupabaseAuthError("Layanan autentikasi tidak dapat dihubungi.", 503) from exc
     finally:
         request_session.cookies.clear()

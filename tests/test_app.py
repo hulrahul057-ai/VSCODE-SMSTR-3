@@ -4073,6 +4073,76 @@ def test_supabase_auth_mengutamakan_ipv4(monkeypatch):
     assert isinstance(connected_socket, FakeSocket)
 
 
+def test_supabase_auth_logs_upstream_status_without_response_body(monkeypatch, caplog):
+    import logging
+    from types import SimpleNamespace
+
+    import app.auth as auth_module
+
+    class ErrorResponse:
+        status_code = 502
+        content = b'{"message":"sensitive upstream detail"}'
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc_value, traceback):
+            return False
+
+    class FakeAuthAdapter:
+        def send(self, prepared_request, timeout=None, **settings):
+            return ErrorResponse()
+
+    logger = logging.getLogger("siraja-auth-test")
+    app = SimpleNamespace(
+        config={
+            "SUPABASE_URL": "https://auth.example.test",
+            "SUPABASE_ANON_KEY": "test-key",
+        },
+        logger=logger,
+    )
+    monkeypatch.setattr(auth_module, "_auth_http_adapter", FakeAuthAdapter())
+
+    with caplog.at_level(logging.WARNING, logger=logger.name):
+        with pytest.raises(auth_module.SupabaseAuthError):
+            auth_module._auth_request(
+                app, "token?grant_type=password", method="POST"
+            )
+
+    assert "HTTP 502 for token" in caplog.text
+    assert "sensitive upstream detail" not in caplog.text
+
+
+def test_supabase_auth_logs_transport_error_type(monkeypatch, caplog):
+    import logging
+    from types import SimpleNamespace
+
+    import app.auth as auth_module
+
+    class FakeAuthAdapter:
+        def send(self, prepared_request, timeout=None, **settings):
+            raise auth_module.requests.ConnectionError("details must not be logged")
+
+    logger = logging.getLogger("siraja-auth-transport-test")
+    app = SimpleNamespace(
+        config={
+            "SUPABASE_URL": "https://auth.example.test",
+            "SUPABASE_ANON_KEY": "test-key",
+        },
+        logger=logger,
+    )
+    monkeypatch.setattr(auth_module, "_auth_http_adapter", FakeAuthAdapter())
+
+    with caplog.at_level(logging.WARNING, logger=logger.name):
+        with pytest.raises(auth_module.SupabaseAuthError):
+            auth_module._auth_request(
+                app, "token?grant_type=password", method="POST"
+            )
+
+    assert "transport failed for token (ConnectionError)" in caplog.text
+    assert "details must not be logged" not in caplog.text
+
+
 def test_supabase_auth_reuses_http_connection_without_caching_responses():
     import json
     import threading
